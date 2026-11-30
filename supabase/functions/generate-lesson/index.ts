@@ -50,7 +50,7 @@ Deno.serve(handle(async (req) => {
     retrieveKnowledge(ctx, retrieval)                                      // 7. knowledge library
   ]);
 
-  const parts: AIInputPart[] = [                                           // 8. construct request
+    const parts = ([                                          // 8. construct request
     { kind: 'text', text: formatMemories(memories) },
     { kind: 'text', text: formatExamples(examples) },
     { kind: 'text', text: formatReferences(resources, knowledge) },
@@ -69,7 +69,7 @@ Deno.serve(handle(async (req) => {
         fields
       )
     }
-  ].filter((p) => p.kind === 'image' || (p.text ?? '').trim() !== '');
+    ] as AIInputPart[]).filter((p) => p.kind === 'image' || (p.text ?? '').trim() !== '');
 
   let result;
   try {
