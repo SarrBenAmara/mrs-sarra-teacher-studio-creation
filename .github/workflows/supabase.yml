@@ -1,0 +1,25 @@
+# Optional: deploys database migrations and Edge Functions to Supabase on demand.
+# Run it from the Actions tab ("Run workflow"). Required repository SECRETS:
+#   SUPABASE_ACCESS_TOKEN  (personal access token from supabase.com/dashboard/account/tokens)
+#   SUPABASE_PROJECT_REF   (the project reference, e.g. abcdefghijklmnop)
+#   SUPABASE_DB_PASSWORD   (database password)
+# The Gemini key is NOT stored in GitHub: set it once with `supabase secrets set GEMINI_API_KEY=...`.
+name: Deploy Supabase backend
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+      - run: supabase db push
+      - run: supabase functions deploy --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}

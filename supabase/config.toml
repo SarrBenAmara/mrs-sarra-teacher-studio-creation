@@ -1,0 +1,22 @@
+# Supabase CLI configuration (used by `supabase link`, `supabase db push`, `supabase functions deploy`).
+project_id = "mrs-sarra-teacher-studio"
+
+[auth]
+# Private application: no public registration. The owner account is created by invitation
+# from the Supabase dashboard (Authentication → Users → Invite / Add user).
+enable_signup = false
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173", "https://YOUR-GITHUB-USERNAME.github.io/mrs-sarra-teacher-studio/"]
+
+[auth.email]
+enable_signup = false
+
+# All functions verify the caller's JWT at the gateway AND again inside the function.
+[functions.generate-lesson]
+verify_jwt = true
+[functions.regenerate-section]
+verify_jwt = true
+[functions.propose-memory]
+verify_jwt = true
+[functions.ai-engine]
+verify_jwt = true
