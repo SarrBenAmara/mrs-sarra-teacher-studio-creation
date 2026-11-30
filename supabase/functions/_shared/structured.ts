@@ -20,7 +20,7 @@ export function extractJson(text: string): unknown {
  */
 export async function generateStructured<T>(opts: {
   provider: AIProvider; model: string; system: string; parts: AIInputPart[]; temperature: number;
-  schema: z.ZodType<T>; extraCheck?: (v: T) => string[];
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>; extraCheck?: (v: T) => string[];
 }): Promise<{ value: T; usage: { input: number; output: number }; model: string; repaired: boolean }> {
   let usage = { input: 0, output: 0 };
   let parts = opts.parts;
