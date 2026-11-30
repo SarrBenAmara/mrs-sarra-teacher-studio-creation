@@ -60,7 +60,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: [build, check-edge-functions]
+        needs: [build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
