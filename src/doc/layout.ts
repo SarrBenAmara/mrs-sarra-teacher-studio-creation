@@ -19,8 +19,10 @@ import type { TemplateConfig } from './template';
 export type DrawItem =
   | { t: 'rect'; x: number; y: number; w: number; h: number; r: number; fill?: string; stroke?: string; sw?: number }
   | { t: 'text'; x: number; y: number; text: string; font: FontKey; size: number; color: string }
-  | { t: 'image'; key: 'persona' | 'logo'; x: number; y: number; w: number; h: number }
-  | { t: 'circle'; cx: number; cy: number; r: number; fill?: string; stroke?: string; sw?: number };
+  /** key: 'persona', 'logo', 'logo2' (second logo) or 'img:<id>' for pictures stored in the document. */
+  | { t: 'image'; key: string; x: number; y: number; w: number; h: number }
+  | { t: 'circle'; cx: number; cy: number; r: number; fill?: string; stroke?: string; sw?: number }
+  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; w: number; dash?: number[] };
 
 export interface PageLayout {
   index: number;
@@ -79,8 +81,9 @@ export function wrapRuns(fonts: FontSet, runs: Run[], maxWidth: number, size: nu
     cur = [];
     x = 0;
   };
-  for (const run of runs) {
-    const clean = fonts.sanitize(run.font, run.text.replace(/\r/g, ''));
+  const pieces = runs.flatMap((r) => fonts.split(r.font, r.text.replace(/\r/g, '')));
+  for (const run of pieces) {
+    const clean = run.text;
     const parts = clean.split('\n');
     parts.forEach((part, pi) => {
       if (pi > 0) push();

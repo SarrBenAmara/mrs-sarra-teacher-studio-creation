@@ -13,7 +13,7 @@ export const NAV: NavItem[] = [
   { to: '/knowledge', label: 'Knowledge Library', icon: BookOpen, ready: false, phase: 2, blurb: 'Upload textbooks, curricula and resources so the AI can cite them.' },
   { to: '/templates', label: 'Template Studio', icon: LayoutTemplate, ready: false, phase: 2, blurb: 'Create and customise document templates and branding.' },
   { to: '/worksheets', label: 'Worksheet Creator', icon: FileText, ready: false, phase: 2, blurb: 'Generate differentiated worksheets with answer keys.' },
-  { to: '/exams', label: 'Exam Creator', icon: ClipboardCheck, ready: false, phase: 2, blurb: 'Build examinations with marking schemes and adapted versions.' },
+  { to: '/exams', label: 'Exam Creator', icon: ClipboardCheck, ready: true, blurb: 'Build examinations with marking schemes and adapted versions.' },
   { to: '/presentations', label: 'Presentation Creator', icon: Presentation, ready: false, phase: 3, blurb: 'Create classroom-ready slide decks.' },
   { to: '/games', label: 'Educational Games', icon: Gamepad2, ready: false, phase: 3, blurb: 'Brain Battle, Memory Match, Word Quest and more.' },
   { to: '/academic', label: 'Academic Management', icon: GraduationCap, ready: false, phase: 3, blurb: 'Classes, grades, progress tracking and reports.' },

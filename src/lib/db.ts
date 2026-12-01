@@ -3,6 +3,7 @@
  * guarantees only her own rows are ever read or written.
  */
 import { LessonDocumentSchema, type LessonDocument } from '@/doc/lessonSchema';
+import { ExamDocumentSchema, type ExamDocument } from '@/doc/examSchema';
 import { CLASSIC_TEMPLATE, type TemplateConfig } from '@/doc/template';
 import { AppError, friendly } from './errors';
 import { supabase } from './supabase';
@@ -95,10 +96,33 @@ export const documents = {
     q = sort === 'title' ? q.order('title') : q.order(sort === 'created' ? 'created_at' : 'updated_at', { ascending: false });
     return check(await q.limit(opts.limit ?? 200)) as DocSummary[];
   },
+  /** Lesson plans only (exams use getExam). Returns the row with doc_type so callers can redirect. */
   get: async (id: string) => {
     const row = check(await supabase.from('generated_documents').select('*').eq('id', id).maybeSingle()) as DocRow | null;
-    if (row) row.content = LessonDocumentSchema.parse(row.content);
+    if (row && row.doc_type === 'lesson_plan') row.content = LessonDocumentSchema.parse(row.content);
     return row;
+  },
+  getExam: async (id: string) => {
+    const row = check(await supabase.from('generated_documents').select('*').eq('id', id).maybeSingle()) as (Omit<DocRow, 'content'> & { content: unknown }) | null;
+    if (!row) return null;
+    return { ...row, content: ExamDocumentSchema.parse(row.content) } as Omit<DocRow, 'content'> & { content: ExamDocument };
+  },
+  createExam: async (content: ExamDocument, extra: Partial<DocRow> = {}) => {
+    const owner = await uid();
+    const row = check(await supabase.from('generated_documents').insert({
+      owner_id: owner, title: content.meta.title, doc_type: 'exam', subject: content.meta.subject || null,
+      year_group: content.meta.yearGroup || null, content, ...extra
+    }).select('id').single()) as { id: string };
+    await supabase.from('document_versions').insert({ owner_id: owner, document_id: row.id, version: 1, content, note: 'Created' });
+    return row.id;
+  },
+  saveExam: async (id: string, content: ExamDocument, note = 'Saved') => {
+    const owner = await uid();
+    check(await supabase.from('generated_documents').update({
+      content, title: content.meta.title, subject: content.meta.subject || null, year_group: content.meta.yearGroup || null
+    }).eq('id', id));
+    const last = check(await supabase.from('document_versions').select('version').eq('document_id', id).order('version', { ascending: false }).limit(1)) as { version: number }[];
+    check(await supabase.from('document_versions').insert({ owner_id: owner, document_id: id, version: (last[0]?.version ?? 0) + 1, content, note }));
   },
   create: async (content: LessonDocument, extra: Partial<DocRow> = {}) => {
     const owner = await uid();
@@ -124,6 +148,10 @@ export const documents = {
   duplicate: async (id: string) => {
     const d = await documents.get(id);
     if (!d) throw new AppError('database', 'Document not found.');
+    if (d.doc_type === 'exam') {
+      const e = ExamDocumentSchema.parse(d.content);
+      return documents.createExam({ ...e, meta: { ...e.meta, title: `${e.meta.title} (copy)` } }, { folder: d.folder });
+    }
     const content = { ...d.content, meta: { ...d.content.meta, title: `${d.content.meta.title} (copy)` } };
     return documents.create(content, { template_id: d.template_id, folder: d.folder });
   },

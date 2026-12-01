@@ -1,14 +1,17 @@
 import fontkit from '@pdf-lib/fontkit';
 
 /** Logical font roles used by templates. */
-export type FontKey = 'body' | 'bold' | 'italic' | 'heading' | 'title';
+export type FontKey = 'body' | 'bold' | 'italic' | 'heading' | 'title' | 'symbol' | 'symbolBold';
 
 export const FONT_FILES: Record<FontKey, { file: string; family: string; weight: number; style: 'normal' | 'italic' }> = {
   body: { file: 'Nunito-Regular.ttf', family: 'TS Nunito', weight: 400, style: 'normal' },
   bold: { file: 'Nunito-Bold.ttf', family: 'TS Nunito', weight: 700, style: 'normal' },
   italic: { file: 'Nunito-Italic.ttf', family: 'TS Nunito', weight: 400, style: 'italic' },
   heading: { file: 'Fredoka-SemiBold.ttf', family: 'TS Fredoka', weight: 600, style: 'normal' },
-  title: { file: 'Fredoka-Bold.ttf', family: 'TS Fredoka', weight: 700, style: 'normal' }
+  title: { file: 'Fredoka-Bold.ttf', family: 'TS Fredoka', weight: 700, style: 'normal' },
+  // Fallback for science/maths symbols the main fonts lack (Greek, arrows, operators, sub/superscripts).
+  symbol: { file: 'DejaVuSans-Symbols.ttf', family: 'TS Symbols', weight: 400, style: 'normal' },
+  symbolBold: { file: 'DejaVuSans-Bold-Symbols.ttf', family: 'TS Symbols', weight: 700, style: 'normal' }
 };
 
 /**
@@ -58,6 +61,32 @@ export class FontSet {
   descent(key: FontKey, size: number): number {
     const f = this.fonts[key].fk;
     return (Math.abs(f.descent) / f.unitsPerEm) * size;
+  }
+
+  /**
+   * Splits text into runs, sending characters the main font lacks (ρ, Δ, →, ≤ …) to the symbol font.
+   * Characters no font can draw become "?" so preview and PDF never disagree.
+   */
+  split(key: FontKey, text: string): { text: string; font: FontKey }[] {
+    const main = this.fonts[key].fk;
+    const fbKey: FontKey = key === 'bold' || key === 'heading' || key === 'title' ? 'symbolBold' : 'symbol';
+    const fb = this.fonts[fbKey].fk;
+    const out: { text: string; font: FontKey }[] = [];
+    const push = (t: string, f: FontKey) => {
+      const last = out[out.length - 1];
+      if (last && last.font === f) last.text += t;
+      else out.push({ text: t, font: f });
+    };
+    for (const ch of text.normalize('NFC')) {
+      const cp = ch.codePointAt(0)!;
+      if (cp === 0x09) push('    ', key);
+      else if (cp === 0x0a) push('\n', key);
+      else if (cp < 0x20) continue;
+      else if (main.hasGlyphForCodePoint(cp)) push(ch, key);
+      else if (fb.hasGlyphForCodePoint(cp)) push(ch, fbKey);
+      else push(FALLBACKS[ch] ?? '?', key);
+    }
+    return out;
   }
 
   /** Replace characters the font cannot draw, so preview and PDF never disagree. */

@@ -7,10 +7,8 @@ import fontkit from '@pdf-lib/fontkit';
 import { FONT_FEATURES, type FontKey, type FontSet } from './fonts';
 import type { DrawItem, LayoutResult } from './layout';
 
-export interface PdfAssets {
-  persona?: Uint8Array | null;
-  logo?: Uint8Array | null;
-}
+/** Image bytes by draw key ('persona', 'logo', 'logo2', 'img:<id>'). */
+export type PdfAssets = Record<string, Uint8Array | null | undefined>;
 
 function hex(c: string) {
   const v = c.replace('#', '');
@@ -54,9 +52,12 @@ export async function renderPdf(
       features: FONT_FEATURES as unknown as Record<string, boolean>
     });
   }
-  const images: Partial<Record<'persona' | 'logo', PDFImage>> = {};
-  if (assets.persona) images.persona = await embedImage(pdf, assets.persona);
-  if (assets.logo) images.logo = await embedImage(pdf, assets.logo);
+  const images: Record<string, PDFImage> = {};
+  const used = new Set(layout.pages.flatMap((p) => p.items.filter((i) => i.t === 'image').map((i) => (i as { key: string }).key)));
+  for (const key of used) {
+    const bytes = assets[key];
+    if (bytes) images[key] = await embedImage(pdf, bytes);
+  }
 
   for (const p of layout.pages) {
     const page = pdf.addPage([p.width, p.height]);
@@ -66,7 +67,7 @@ export async function renderPdf(
 }
 
 function drawItem(
-  page: PDFPage, it: DrawItem, H: number, fonts: Record<FontKey, PDFFont>, images: Partial<Record<'persona' | 'logo', PDFImage>>
+  page: PDFPage, it: DrawItem, H: number, fonts: Record<FontKey, PDFFont>, images: Record<string, PDFImage>
 ) {
   switch (it.t) {
     case 'rect':
@@ -87,6 +88,12 @@ function drawItem(
       break;
     case 'text':
       page.drawText(it.text, { x: it.x, y: H - it.y, size: it.size, font: fonts[it.font], color: hex(it.color) });
+      break;
+    case 'line':
+      page.drawLine({
+        start: { x: it.x1, y: H - it.y1 }, end: { x: it.x2, y: H - it.y2 },
+        thickness: it.w, color: hex(it.color), dashArray: it.dash
+      });
       break;
     case 'image': {
       const img = images[it.key];

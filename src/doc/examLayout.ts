@@ -1,0 +1,449 @@
+/**
+ * Exam layout engine (student paper + answer key), modelled on Mrs Sarra's IFBS mid-term design:
+ * logos at the top of the cover, "Year / Teacher" lines, a blue rounded panel with the title and
+ * white Name / Date / Score boxes, then duration, materials, INSTRUCTIONS and INFORMATION.
+ * Question pages carry a footer ("Year 9 Science • Mid-Term Examination • Teacher") and page numbers.
+ *
+ * Same guarantees as the lesson engine: shared by preview and PDF, no overlap, no clipping,
+ * no shrinking text, headings kept with their content, nothing split mid-item except answer lines.
+ */
+import type { FontKey, FontSet } from './fonts';
+import { parseInline, wrapRuns, type DrawItem, type LayoutResult, type PageLayout } from './layout';
+import { LETTERS, gapAnswers, partMarks, type ExamDocument, type Question } from './examSchema';
+
+export interface ExamTemplate {
+  colors: { panel: string; box: string; text: string; muted: string; line: string; accent: string; answer: string };
+  bodySize: number;
+  showSecondLogo: boolean;
+  /** Width ÷ height of the logos (public/brand/school-logo.png and second-logo.png). */
+  logoAspect: number;
+  secondLogoAspect: number;
+}
+
+export const EXAM_TEMPLATE: ExamTemplate = {
+  colors: { panel: '#A3B9D6', box: '#FFFFFF', text: '#111827', muted: '#4B5563', line: '#B9BEC7', accent: '#1F3A6E', answer: '#B42318' },
+  bodySize: 10.5,
+  showSecondLogo: false,
+  logoAspect: 2.466,
+  secondLogoAspect: 3.2
+};
+
+const A4 = { w: 595.28, h: 841.89 };
+const M = { left: 48, right: 48, top: 40, bottom: 52 };
+
+interface Unit {
+  h: number;
+  /** Extra space before the unit (dropped at the top of a page). */
+  gap: number;
+  /** Keep this unit on the same page as the next one. */
+  keep: boolean;
+  draw: (y: number, out: DrawItem[]) => void;
+}
+
+export interface ExamLayoutOptions { mode: 'student' | 'answers' }
+
+export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet, opts: ExamLayoutOptions = { mode: 'student' }): LayoutResult {
+  const W = A4.w, H = A4.h;
+  const left = M.left, right = W - M.right, contentW = right - left;
+  const top = M.top, bottom = H - M.bottom;
+  const C = tpl.colors;
+  const size = tpl.bodySize;
+  const lh = size * 1.45;
+  const meta = doc.meta;
+  const mk = (n: number, long = true) =>
+    meta.markStyle === 'brackets' ? `[${fmt(n)}${long ? (n === 1 ? ' mark' : ' marks') : ''}]` : `(${fmt(n)}${long ? (n === 1 ? ' mark' : ' marks') : ''})`;
+
+  const baseline = (y: number, lineH: number, sz: number, font: FontKey = 'body') => {
+    const a = fonts.ascent(font, sz), d = fonts.descent(font, sz);
+    return y + (lineH - (a + d)) / 2 + a;
+  };
+  const txt = (out: DrawItem[], s: string, x: number, y: number, font: FontKey, sz: number, color = C.text) => {
+    if (s) out.push({ t: 'text', x, y, text: s, font, size: sz, color });
+  };
+
+  /** Paragraph → one unit per wrapped line (so long text can split across pages). */
+  const paraUnits = (runs: { text: string; font: FontKey }[], x0: number, width: number, opt: { gap?: number; keepAll?: boolean; color?: string; sz?: number } = {}): Unit[] => {
+    const sz = opt.sz ?? size;
+    const l = sz * 1.45;
+    const lines = wrapRuns(fonts, runs, width, sz);
+    return lines.map((ln, i) => ({
+      h: l, gap: i === 0 ? opt.gap ?? 0 : 0, keep: opt.keepAll ?? false,
+      draw: (y, out) => { for (const s of ln.segs) txt(out, s.text, x0 + s.x, baseline(y, l, sz, s.font), s.font, sz, opt.color ?? C.text); }
+    }));
+  };
+
+  /** A block that must stay together (built from lines). */
+  const blockUnit = (h: number, draw: Unit['draw'], gap = 0, keep = false): Unit => ({ h, gap, keep, draw });
+
+  const answerLines = (n: number, x0 = left, gap = 6): Unit[] =>
+    Array.from({ length: n }, (_, i) => ({
+      h: 22, gap: i === 0 ? gap : 0, keep: false,
+      draw: (y, out) => out.push({ t: 'line', x1: x0, y1: y + 18, x2: right, y2: y + 18, color: C.line, w: 0.6 })
+    }));
+
+  const imageUnit = (key: string, iw: number, ih: number, x0: number, maxW: number, maxH: number, gap = 6): Unit => {
+    const s = Math.min(maxW / iw, maxH / ih, 1.5);
+    const w = iw * s, h = ih * s;
+    return blockUnit(h, (y, out) => out.push({ t: 'image', key, x: x0, y, w, h }), gap);
+  };
+
+  // ------------------------------------------------------------------ pages
+  const pages: PageLayout[] = [];
+  let page!: PageLayout;
+  let y = 0;
+  let contentTop = 0;
+  const newPage = () => {
+    page = { index: pages.length, width: W, height: H, items: [{ t: 'rect', x: 0, y: 0, w: W, h: H, r: 0, fill: '#FFFFFF' }] };
+    pages.push(page);
+    y = top;
+    contentTop = top;
+  };
+
+  // ------------------------------------------------------------------ cover page (student paper)
+  const drawCover = () => {
+    newPage();
+    const out = page.items;
+    let yy = top;
+    const logoH = 46;
+    out.push({ t: 'image', key: 'logo', x: left, y: yy, w: logoH * tpl.logoAspect, h: logoH });
+    if (tpl.showSecondLogo) {
+      const h2 = 34, w2 = h2 * tpl.secondLogoAspect;
+      out.push({ t: 'image', key: 'logo2', x: right - w2, y: yy + (logoH - h2) / 2, w: w2, h: h2 });
+    }
+    yy += logoH + 22;
+    const infoLine = (s: string) => { txt(out, fonts.sanitize('bold', s), left, baseline(yy, 15, 10, 'bold'), 'bold', 10); yy += 15; };
+    if (meta.yearGroup) infoLine(meta.yearGroup);
+    if (meta.teacher) infoLine(`Teacher : ${meta.teacher}`);
+    yy += 14;
+
+    // blue panel with title + Name / Date / Score
+    const pad = 16;
+    const titleLines = wrapRuns(fonts, [{ text: meta.title, font: 'bold' }], contentW - 2 * pad, 28);
+    const titleH = titleLines.length * 34 + 26;
+    const boxH = 40;
+    const panelH = titleH + boxH * 2 + 14 + pad + 4;
+    out.push({ t: 'rect', x: left, y: yy, w: contentW, h: panelH, r: 16, fill: C.panel });
+    titleLines.forEach((ln, i) => {
+      const x0 = left + (contentW - ln.width) / 2;
+      for (const s of ln.segs) txt(out, s.text, x0 + s.x, baseline(yy + 14 + i * 34, 34, 28, 'bold'), 'bold', 28);
+    });
+    let by = yy + titleH;
+    const box = (x: number, w: number, label: string, rightText = '') => {
+      out.push({ t: 'rect', x, y: by, w, h: boxH, r: 10, fill: C.box });
+      txt(out, label, x + 12, baseline(by, boxH, 10.5), 'body', 10.5);
+      if (rightText) {
+        const tw = fonts.width('bold', rightText, 12);
+        txt(out, rightText, x + w - 14 - tw, baseline(by, boxH, 12, 'bold'), 'bold', 12);
+      }
+    };
+    box(left + pad, contentW - 2 * pad, 'Name:');
+    by += boxH + 14;
+    const half = (contentW - 2 * pad - 14) / 2;
+    box(left + pad, half, 'Date:', '');
+    box(left + pad + half + 14, half, 'Score', `/ ${fmt(meta.totalMarks)}`);
+    yy += panelH + 22;
+
+    const small = 9.5, sl = small * 1.55;
+    const line = (s: string, font: FontKey = 'body', indent = 0, gapAfter = 0) => {
+      for (const ln of wrapRuns(fonts, [{ text: s, font }], contentW - indent, small)) {
+        for (const sg of ln.segs) txt(out, sg.text, left + indent + sg.x, baseline(yy, sl, small, sg.font), sg.font, small);
+        yy += sl;
+      }
+      yy += gapAfter;
+    };
+    if (meta.durationMinutes) line(`${meta.durationMinutes} minutes`, 'body', 0, 8);
+    if (meta.materials) line(meta.materials, 'body', 6, 12);
+    if (meta.instructions.length) {
+      line('INSTRUCTIONS', 'bold', 0, 4);
+      meta.instructions.forEach((s) => line(`•  ${s}`));
+      yy += 12;
+    }
+    const info = meta.information.length ? meta.information : [];
+    if (info.length) {
+      line('INFORMATION', 'bold', 0, 4);
+      info.forEach((s) => line(`•  ${s}`));
+    }
+  };
+
+  // ------------------------------------------------------------------ question units
+  let qn = 0;
+  const units: Unit[] = [];
+  const keyOf = (q: Question) => `img:${q.id}`;
+
+  const headingUnits = (q: Question, number: number): Unit[] => {
+    const runs: { text: string; font: FontKey }[] = [
+      { text: `Question ${number}${q.title ? ` — ${q.title}` : ''}${q.marks ? ` ${mk(q.marks)}` : ''}`, font: 'bold' }
+    ];
+    if (q.instructions && opts.mode === 'student') runs.push({ text: `  ${q.instructions}`, font: 'body' });
+    return paraUnits(runs, left, contentW, { gap: 18, keepAll: true });
+  };
+
+  const optionalImage = (q: Question): Unit[] =>
+    q.kind !== 'diagram' && q.image && opts.mode === 'student'
+      ? [{ ...imageUnit(keyOf(q), q.image.width, q.image.height, left + 12, contentW * 0.7, 260), keep: false }]
+      : [];
+
+  const subLabel = (i: number, label: string) => label || `${'abcdefghijklmnopqrstuvwxyz'[i] ?? i + 1})`;
+
+  const studentQuestion = (q: Question, number: number): Unit[] => {
+    const u: Unit[] = q.kind === 'passage' ? [] : [...headingUnits(q, number)];
+    u.push(...optionalImage(q));
+    switch (q.kind) {
+      case 'mcq':
+        q.items.forEach((it, i) => {
+          const stem = paraUnits(parseInline(`${i + 1}. ${it.stem}`), left + 10, contentW - 10, { gap: 10, keepAll: true });
+          const opts2 = it.options.flatMap((o, k) =>
+            paraUnits(parseInline(`${LETTERS[k]}. ${o}`), left + 34, contentW - 34, { gap: k === 0 ? 4 : 0, keepAll: k < it.options.length - 1 })
+          );
+          u.push(...stem, ...opts2);
+        });
+        break;
+      case 'trueFalse':
+        q.items.forEach((it, i) => {
+          const tfW = fonts.width('bold', 'True  /  False', size);
+          const lines = wrapRuns(fonts, parseInline(`${i + 1}. ${it.statement}`), contentW - tfW - 30, size);
+          u.push(blockUnit(lines.length * lh, (yy, out) => {
+            lines.forEach((ln, k) => { for (const s of ln.segs) txt(out, s.text, left + 10 + s.x, baseline(yy + k * lh, lh, size, s.font), s.font, size); });
+            txt(out, 'True  /  False', right - tfW, baseline(yy, lh, size, 'bold'), 'bold', size);
+          }, 8, q.justify));
+          if (q.justify) u.push(...answerLines(1, left + 22, 0));
+        });
+        break;
+      case 'shortAnswer':
+        q.items.forEach((it, i) => {
+          const label = q.items.length > 1 || it.label ? `${subLabel(i, it.label)} ` : '';
+          const runs = [...parseInline(`${label}${it.prompt}`), ...(it.marks != null && q.items.length > 1 ? [{ text: ` ${mk(it.marks, false)}`, font: 'body' as FontKey }] : [])];
+          const p = paraUnits(runs, left + 10, contentW - 10, { gap: 10, keepAll: true });
+          u.push(...p);
+          if (it.working) {
+            u.push(blockUnit(Math.max(70, it.lines * 22), (yy, out) => {
+              out.push({ t: 'rect', x: left + 10, y: yy + 4, w: contentW - 10, h: Math.max(70, it.lines * 22) - 8, r: 4, stroke: C.line, sw: 0.7 });
+              txt(out, 'Working:', left + 16, baseline(yy + 6, 14, 8.5), 'italic', 8.5, C.muted);
+            }, 2));
+            u.push(...paraUnits([{ text: 'Answer: ', font: 'bold' }, { text: '…………………………………… units: ……………', font: 'body' }], left + 10, contentW - 10, { gap: 6 }));
+          } else if (it.lines > 0) {
+            u[u.length - 1].keep = true;
+            u.push(...answerLines(it.lines, left + 10, 2));
+          }
+        });
+        break;
+      case 'matching': {
+        const colL = contentW * 0.32;
+        const rows = Math.max(q.left.length, q.right.length);
+        for (let r = 0; r < rows; r++) {
+          const lLines = q.left[r] ? wrapRuns(fonts, parseInline(`${r + 1}   ${q.left[r]}`), colL - 14, size) : [];
+          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(`${LETTERS[r]}   ${q.right[r]}`), contentW - colL - 14, size) : [];
+          const h = Math.max(lLines.length, rLines.length, 1) * lh;
+          u.push(blockUnit(h, (yy, out) => {
+            lLines.forEach((ln, k) => { for (const s of ln.segs) txt(out, s.text, left + 14 + s.x, baseline(yy + k * lh, lh, size, s.font), s.font, size); });
+            rLines.forEach((ln, k) => { for (const s of ln.segs) txt(out, s.text, left + colL + s.x, baseline(yy + k * lh, lh, size, s.font), s.font, size); });
+          }, r === 0 ? 8 : 6, r < rows - 1));
+        }
+        const ans = q.left.map((_, i) => `${i + 1} → ……`).join('      ');
+        u.push(...paraUnits([{ text: 'Answers:  ', font: 'bold' }, { text: ans, font: 'body' }], left + 14, contentW - 14, { gap: 12 }));
+        break;
+      }
+      case 'gapFill': {
+        const answers = gapAnswers(q.text);
+        if (q.wordBank) {
+          const words = [...answers, ...q.extraWords].sort((a, b) => a.localeCompare(b));
+          const lines = wrapRuns(fonts, [{ text: words.join('     '), font: 'bold' }], contentW - 40, size);
+          const h = lines.length * lh + 16;
+          u.push(blockUnit(h, (yy, out) => {
+            out.push({ t: 'rect', x: left + 10, y: yy, w: contentW - 10, h, r: 6, stroke: C.accent, sw: 0.8 });
+            lines.forEach((ln, k) => {
+              const x0 = left + 10 + (contentW - 10 - ln.width) / 2;
+              for (const s of ln.segs) txt(out, s.text, x0 + s.x, baseline(yy + 8 + k * lh, lh, size, s.font), s.font, size);
+            });
+          }, 8, true));
+        }
+        let n = 0;
+        const textWithBlanks = q.text.replace(/\[\[([^\]]+)\]\]/g, () => `(${++n}) ______________`);
+        u.push(...paraUnits(parseInline(textWithBlanks), left + 10, contentW - 10, { gap: 8 }).map((x) => ({ ...x, h: x.h * 1.25 })));
+        break;
+      }
+      case 'diagram': {
+        if (q.image) {
+          const boxW = 150;
+          const maxW = contentW - boxW - 70;
+          const s = Math.min(maxW / q.image.width, 330 / q.image.height, 1.5);
+          const iw = q.image.width * s, ih = q.image.height * s;
+          const ix = left + 10;
+          const pts = q.points.map((p, i) => ({ ...p, i })).sort((a, b) => a.y - b.y);
+          const bh = 20, minStep = 26;
+          // box positions follow the points vertically, spaced so they never overlap
+          const ys: number[] = [];
+          pts.forEach((p, k) => {
+            let by = p.y * ih - bh / 2;
+            if (k > 0) by = Math.max(by, ys[k - 1] + minStep);
+            ys.push(by);
+          });
+          const overflow = ys.length ? ys[ys.length - 1] + bh - Math.max(ih, bh) : 0;
+          if (overflow > 0) for (let k = ys.length - 1; k >= 0; k--) ys[k] = Math.max(k * minStep, ys[k] - overflow);
+          const totalH = Math.max(ih, ys.length ? ys[ys.length - 1] + bh : 0) + 4;
+          const bx = right - boxW;
+          u.push(blockUnit(totalH, (yy, out) => {
+            out.push({ t: 'image', key: keyOf(q), x: ix, y: yy, w: iw, h: ih });
+            pts.forEach((p, k) => {
+              const px = ix + p.x * iw, py = yy + p.y * ih;
+              const boxY = yy + ys[k];
+              out.push({ t: 'line', x1: px, y1: py, x2: bx, y2: boxY + bh / 2, color: '#111827', w: 0.7 });
+              out.push({ t: 'circle', cx: px, cy: py, r: 1.6, fill: '#111827' });
+              out.push({ t: 'rect', x: bx, y: boxY, w: boxW, h: bh, r: 2, stroke: '#111827', sw: 0.6 });
+              txt(out, `${k + 1}`, bx - 12, baseline(boxY, bh, 7.5), 'body', 7.5, C.muted);
+            });
+          }, 10));
+          if (q.showWordBox && q.answers.length) {
+            const words = [...q.answers].sort((a, b) => a.localeCompare(b)).join('     ');
+            u.push(...paraUnits([{ text: 'Choose from:  ', font: 'bold' }, { text: words, font: 'body' }], left + 10, contentW - 10, { gap: 10 }));
+          }
+        } else {
+          u.push(...paraUnits([{ text: '[Diagram picture not uploaded yet]', font: 'italic' }], left + 10, contentW - 10, { gap: 8, color: C.answer }));
+        }
+        break;
+      }
+      case 'passage': {
+        const lines = wrapRuns(fonts, parseInline(q.text), contentW - 30, size);
+        lines.forEach((ln, k) => u.push({
+          h: lh, gap: k === 0 ? 8 : 0, keep: false,
+          draw: (yy, out) => {
+            out.push({ t: 'rect', x: left + 6, y: yy, w: 2.5, h: lh, r: 0, fill: C.panel });
+            for (const s of ln.segs) txt(out, s.text, left + 18 + s.x, baseline(yy, lh, size, s.font), s.font, size);
+          }
+        }));
+        if (q.source) u.push(...paraUnits([{ text: q.source, font: 'italic' }], left + 18, contentW - 18, { gap: 4, color: C.muted, sz: 9 }));
+        break;
+      }
+      case 'writing':
+        u.push(...paraUnits(parseInline(q.prompt), left + 10, contentW - 10, { gap: 8, keepAll: true }));
+        u.push(...answerLines(q.lines, left + 10, 4));
+        break;
+    }
+    return u;
+  };
+
+  // ------------------------------------------------------------------ answer key units
+  const answerQuestion = (q: Question, number: number): Unit[] => {
+    const u: Unit[] = [...headingUnits(q, number)];
+    const red = (runs: { text: string; font: FontKey }[], indent = 14, gap = 4) => paraUnits(runs, left + indent, contentW - indent, { gap, color: C.answer });
+    switch (q.kind) {
+      case 'mcq':
+        q.items.forEach((it, i) => u.push(...red([{ text: `${i + 1}. ${LETTERS[it.answer]}`, font: 'bold' }, { text: ` — ${it.options[it.answer] ?? ''}`, font: 'body' }])));
+        break;
+      case 'trueFalse':
+        q.items.forEach((it, i) => u.push(...red([{ text: `${i + 1}. ${it.answer ? 'True' : 'False'}`, font: 'bold' }, ...(it.explanation ? [{ text: ` — ${it.explanation}`, font: 'body' as FontKey }] : [])])));
+        break;
+      case 'shortAnswer':
+        q.items.forEach((it, i) => {
+          const label = q.items.length > 1 || it.label ? `${subLabel(i, it.label)} ` : '';
+          const m = it.marks != null && q.items.length > 1 ? `  ${mk(it.marks, false)}` : '';
+          u.push(...red([{ text: `${label}`, font: 'bold' }, ...parseInline(it.answer || '(no answer written yet)'), { text: m, font: 'body' }]));
+        });
+        break;
+      case 'matching':
+        u.push(...red([{ text: q.left.map((_, i) => `${i + 1} → ${LETTERS[q.answers[i] ?? 0] ?? '?'}`).join('     '), font: 'bold' }]));
+        break;
+      case 'gapFill':
+        u.push(...red([{ text: gapAnswers(q.text).map((a, i) => `(${i + 1}) ${a}`).join('     '), font: 'bold' }]));
+        break;
+      case 'diagram': {
+        const order = q.points.map((p, i) => ({ y: p.y, i })).sort((a, b) => a.y - b.y);
+        u.push(...red([{ text: order.map((o, k) => `${k + 1}. ${q.answers[o.i] ?? '?'}`).join('     '), font: 'bold' }]));
+        break;
+      }
+      case 'writing':
+        u.push(...red(parseInline(q.guidance || '(add marking guidance)')));
+        break;
+      case 'passage':
+        break;
+    }
+    return u;
+  };
+
+  // ------------------------------------------------------------------ assemble
+  if (opts.mode === 'student') {
+    drawCover();
+    newPage();
+  } else {
+    newPage();
+    const h1 = 'ANSWER KEY';
+    units.push(blockUnit(30, (yy, out) => txt(out, h1, left, baseline(yy, 30, 20, 'bold'), 'bold', 20, C.answer)));
+    units.push(...paraUnits([{ text: meta.title, font: 'bold' }, { text: `   ${[meta.yearGroup, meta.subject, `Total ${fmt(meta.totalMarks)} marks`].filter(Boolean).join(' • ')}`, font: 'body' }], left, contentW, { gap: 2 }));
+    units.push(blockUnit(10, (yy, out) => out.push({ t: 'line', x1: left, y1: yy + 6, x2: right, y2: yy + 6, color: C.answer, w: 0.8 })));
+  }
+
+  doc.parts.forEach((p, pi) => {
+    if (p.title || doc.parts.length > 1) {
+      const t = `PART ${LETTERS[pi]}${p.title ? ` — ${p.title.toUpperCase()}` : ''}${meta.showPartMarks ? ` (${fmt(partMarks(p))} MARKS)` : ''}`;
+      units.push(...paraUnits([{ text: t, font: 'bold' }], left, contentW, { gap: pi === 0 ? 0 : 22, keepAll: true, color: C.accent }));
+    }
+    for (const q of p.questions) {
+      const number = q.kind === 'passage' ? 0 : ++qn;
+      if (q.kind === 'passage') {
+        if (opts.mode === 'student') units.push(...(q.title ? paraUnits([{ text: q.title, font: 'bold' }], left, contentW, { gap: 16, keepAll: true }) : []), ...studentQuestion(q, 0));
+        continue;
+      }
+      units.push(...(opts.mode === 'student' ? studentQuestion(q, number) : answerQuestion(q, number)));
+    }
+  });
+
+  if (opts.mode === 'answers') {
+    units.push(...paraUnits([{ text: `Total: ${fmt(doc.parts.reduce((s, p) => s + partMarks(p), 0))} / ${fmt(meta.totalMarks)} marks`, font: 'bold' }], left, contentW, { gap: 20 }));
+  }
+
+  flowUnits(units);
+
+  // ------------------------------------------------------------------ footers
+  const footer = [meta.yearGroup && meta.subject ? `${meta.yearGroup} ${meta.subject}` : meta.yearGroup || meta.subject, meta.examType, meta.teacher]
+    .filter(Boolean).join(' • ') + (opts.mode === 'answers' ? ' • Answer key' : '');
+  pages.forEach((p, i) => {
+    const fy = H - M.bottom / 2 + 3;
+    if (!(opts.mode === 'student' && i === 0)) {
+      let f = fonts.sanitize('body', footer);
+      while (fonts.width('body', f, 7.5) > contentW - 40 && f.length > 10) f = f.slice(0, -2) + '…';
+      p.items.push({ t: 'text', x: left, y: fy, text: f, font: 'body', size: 7.5, color: C.muted });
+    }
+    const n = String(i + 1);
+    p.items.push({ t: 'text', x: right - fonts.width('body', n, 10), y: fy, text: n, font: 'body', size: 10, color: C.text });
+  });
+
+  return { pages, sectionPages: {} };
+
+  // Pagination with keep-together chains.
+  function flowUnits(list: Unit[]) {
+    for (let i = 0; i < list.length; i++) {
+      const u = list[i];
+      const atTop = y <= contentTop + 0.01;
+      let chainH = u.h;
+      for (let j = i; j < list.length - 1 && list[j].keep; j++) chainH += list[j + 1].gap + list[j + 1].h;
+      const capacity = bottom - contentTop;
+      const gap = atTop ? 0 : u.gap;
+      if (!atTop && y + gap + Math.min(chainH, capacity) > bottom) {
+        newPage();
+      } else {
+        y += gap;
+      }
+      u.draw(y, page.items);
+      y += u.h;
+    }
+  }
+}
+
+function fmt(n: number) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+/** Image sources for an exam (data URLs), by draw key. */
+export function examImageSources(doc: ExamDocument): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of doc.parts) for (const q of p.questions) if (q.image) out[`img:${q.id}`] = q.image.dataUrl;
+  return out;
+}
+
+export function dataUrlBytes(dataUrl: string): Uint8Array {
+  const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}

@@ -6,10 +6,14 @@ import type { LessonDocument } from '@/doc/lessonSchema';
 import type { TemplateConfig } from '@/doc/template';
 import { Alert } from './ui';
 
-const IMG: Record<'persona' | 'logo', string> = {
+const IMG: Record<string, string> = {
   persona: `${import.meta.env.BASE_URL}brand/persona-256.png`,
-  logo: `${import.meta.env.BASE_URL}brand/school-logo.png`
+  logo: `${import.meta.env.BASE_URL}brand/school-logo.png`,
+  logo2: `${import.meta.env.BASE_URL}brand/second-logo.png`
 };
+
+/** Pictures stored inside a document (exam diagrams), by draw key. */
+export type ImageSources = Record<string, string>;
 
 let styleInjected = false;
 function injectFontFaces() {
@@ -21,10 +25,10 @@ function injectFontFaces() {
 }
 
 /** Renders one page from the shared layout — identical coordinates to the PDF exporter. */
-export const PageSvg = memo(function PageSvg({ page, id }: { page: PageLayout; id?: string }) {
+export const PageSvg = memo(function PageSvg({ page, id, images }: { page: PageLayout; id?: string; images?: ImageSources }) {
   return (
     <svg id={id} viewBox={`0 0 ${page.width} ${page.height}`} className="doc-svg h-auto w-full rounded-md bg-white shadow-card" role="img" aria-label={`Page ${page.index + 1}`}>
-      {page.items.map((it, i) => <Item key={i} it={it} />)}
+      {page.items.map((it, i) => <Item key={i} it={it} images={images} />)}
     </svg>
   );
 });
@@ -34,14 +38,18 @@ function rectPath(x: number, y: number, w: number, h: number, r: number) {
   return `M ${x + rr} ${y} H ${x + w - rr} Q ${x + w} ${y} ${x + w} ${y + rr} V ${y + h - rr} Q ${x + w} ${y + h} ${x + w - rr} ${y + h} H ${x + rr} Q ${x} ${y + h} ${x} ${y + h - rr} V ${y + rr} Q ${x} ${y} ${x + rr} ${y} Z`;
 }
 
-function Item({ it }: { it: DrawItem }) {
+function Item({ it, images }: { it: DrawItem; images?: ImageSources }) {
   switch (it.t) {
     case 'rect':
       return <path d={rectPath(it.x, it.y, it.w, it.h, it.r)} fill={it.fill ?? 'none'} stroke={it.stroke} strokeWidth={it.stroke ? it.sw ?? 0.5 : 0} />;
     case 'circle':
       return <circle cx={it.cx} cy={it.cy} r={it.r} fill={it.fill ?? 'none'} stroke={it.stroke} strokeWidth={it.stroke ? it.sw ?? 0.5 : 0} />;
-    case 'image':
-      return <image href={IMG[it.key]} x={it.x} y={it.y} width={it.w} height={it.h} />;
+    case 'image': {
+      const href = images?.[it.key] ?? IMG[it.key];
+      return href ? <image href={href} x={it.x} y={it.y} width={it.w} height={it.h} preserveAspectRatio="none" /> : null;
+    }
+    case 'line':
+      return <line x1={it.x1} y1={it.y1} x2={it.x2} y2={it.y2} stroke={it.color} strokeWidth={it.w} strokeDasharray={it.dash?.join(' ')} />;
     case 'text': {
       const f = FONT_FILES[it.font];
       return (

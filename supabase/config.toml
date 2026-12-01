@@ -20,3 +20,5 @@ verify_jwt = true
 verify_jwt = true
 [functions.ai-engine]
 verify_jwt = true
+[functions.generate-exam]
+verify_jwt = true

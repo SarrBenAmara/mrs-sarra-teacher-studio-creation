@@ -15,6 +15,8 @@ const DocumentLibrary = lazy(() => import('./pages/DocumentLibrary'));
 const TrainingCentre = lazy(() => import('./pages/TrainingCentre'));
 const AIEngineSettings = lazy(() => import('./pages/AIEngineSettings'));
 const PersonalSettings = lazy(() => import('./pages/PersonalSettings'));
+const ExamCreator = lazy(() => import('./pages/ExamCreator'));
+const ExamEditor = lazy(() => import('./pages/ExamEditor'));
 
 /** Protects every route. Data is additionally protected server-side by RLS and JWT checks. */
 function Guard() {
@@ -39,6 +41,8 @@ const router = createHashRouter([
       { path: '/documents/:id', element: page(<DocumentEditor />) },
       { path: '/ai-engine', element: page(<AIEngineSettings />) },
       { path: '/settings', element: page(<PersonalSettings />) },
+      { path: '/exams', element: page(<ExamCreator />) },
+      { path: '/exams/:id', element: page(<ExamEditor />) },
       ...NAV.filter((n) => !n.ready).map((n) => ({ path: n.to, element: <ComingSoon item={n} /> })),
       { path: '*', element: <Navigate to="/" replace /> }
     ]

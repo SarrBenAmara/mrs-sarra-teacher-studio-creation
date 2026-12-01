@@ -17,7 +17,7 @@ function mapError(status: number, body: string): AIError {
   if (status === 401 || status === 403) return new AIError('invalid_credentials', 'The Gemini API key was rejected or lacks permission.', 401);
   if (status === 429) return new AIError('quota_exceeded', 'Gemini quota exceeded. Wait a little or check your Google AI Studio limits.', 429);
   if (status === 404) return new AIError('bad_request', `Gemini model not found: ${short}`, 400);
-  if (status >= 500) return new AIError('unavailable', 'Gemini is temporarily unavailable. Please retry shortly.', 503);
+  if (status >= 500) return new AIError('unavailable', `Gemini is temporarily unavailable or overloaded (${status}${short ? `: ${short.slice(0, 160)}` : ''}). Please retry in a minute, or choose another model in AI Engine Settings.`, 503);
   return new AIError('bad_request', `Gemini rejected the request: ${short}`, 400);
 }
 
@@ -39,29 +39,47 @@ export const gemini: AIProvider = {
         : { text: p.text ?? '' }
     );
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 110_000);
+    const payload = JSON.stringify({
+      systemInstruction: { parts: [{ text: req.system }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: req.temperature,
+        maxOutputTokens: req.maxOutputTokens ?? 16384,
+        ...(req.json ? { responseMimeType: 'application/json' } : {})
+      }
+    });
+    const attempt = async (timeoutMs: number): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(`${BASE}/models/${encodeURIComponent(req.model)}:generateContent`, {
+          method: 'POST', signal: controller.signal,
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+          body: payload
+        });
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw new AIError('timeout', 'Gemini took too long to answer (over 2 minutes). Try a shorter request, a lower level of detail, or a faster "flash-lite" model in AI Engine Settings.', 504);
+        throw new AIError('unavailable', 'Could not reach Gemini.', 503);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    // Gemini sometimes answers 500/503 ("overloaded") within seconds: wait briefly and try once more.
+    // Slow answers are given up to ~135 s (Supabase stops a function at 150 s), and are never retried.
+    const t0 = Date.now();
     let res: Response;
     try {
-      res = await fetch(`${BASE}/models/${encodeURIComponent(req.model)}:generateContent`, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: req.system }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            temperature: req.temperature,
-            maxOutputTokens: req.maxOutputTokens ?? 16384,
-            ...(req.json ? { responseMimeType: 'application/json' } : {})
-          }
-        })
-      });
+      res = await attempt(135_000);
     } catch (e) {
-      if ((e as Error).name === 'AbortError') throw new AIError('timeout', 'Gemini took too long to respond.', 504);
-      throw new AIError('unavailable', 'Could not reach Gemini.', 503);
-    } finally {
-      clearTimeout(timer);
+      if (!(e instanceof AIError) || e.code !== 'unavailable' || Date.now() - t0 > 20_000) throw e;
+      await new Promise((r) => setTimeout(r, 2500));
+      res = await attempt(120_000);
+    }
+    if (res.status >= 500 && Date.now() - t0 < 20_000) {
+      await res.body?.cancel();
+      await new Promise((r) => setTimeout(r, 2500));
+      res = await attempt(120_000);
     }
 
     const body = await res.text();

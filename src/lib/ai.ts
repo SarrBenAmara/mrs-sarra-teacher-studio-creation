@@ -1,4 +1,5 @@
 import type { LessonDocument, Section } from '@/doc/lessonSchema';
+import type { ExamPart, Question, QuestionKind } from '@/doc/examSchema';
 import { AppError, friendly } from './errors';
 import { supabase, SUPABASE_ANON, SUPABASE_URL } from './supabase';
 
@@ -69,6 +70,17 @@ export const ai = {
     kind: 'instruction' | 'correction'; text?: string; original?: string; corrected?: string; sectionTitle?: string;
     scope?: 'document_type' | 'subject' | 'year_group' | 'global' | 'document'; scopeValue?: string | null;
   }) => call<{ proposals: MemoryProposal[]; conflicts: { existing: string; proposal_index: number; explanation: string }[]; similar: SimilarMemory[] }>('propose-memory', body),
+  generateExam: (body: {
+    mode: 'exam'; prompt: string;
+    meta: { subject?: string; yearGroup?: string; examType?: string; totalMarks: number; durationMinutes?: number | null; title?: string; markStyle?: string };
+    blueprint?: { title: string; marks?: number; questions?: { kind: QuestionKind; marks?: number; topic?: string }[] }[];
+    resources?: ResourcePayload[];
+  }) => call<{ parts: ExamPart[]; verificationNotes: string[]; appliedMemories: number; model: string }>('generate-exam', body),
+  generateQuestion: (body: {
+    mode: 'question'; prompt?: string;
+    meta: { subject?: string; yearGroup?: string; examType?: string; totalMarks: number; title?: string };
+    question: { kind: QuestionKind; marks: number; topic?: string; partTitle?: string; count?: number };
+  }) => call<{ question: Question; verificationNotes: string[]; appliedMemories: number }>('generate-exam', body),
   engine: <T>(action: 'status' | 'models' | 'test', provider?: string) => call<T>('ai-engine', { action, provider })
 };
 

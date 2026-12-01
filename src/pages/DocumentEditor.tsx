@@ -48,6 +48,7 @@ export default function DocumentEditor() {
       try {
         const r = await documents.get(id);
         if (!r) return setLoadError('This document does not exist or you do not have access to it.');
+        if (r.doc_type === 'exam') { nav(`/exams/${id}`, { replace: true }); return; }
         setRow(r);
         setDoc(r.content);
         const t = r.template_id ? await templates.get(r.template_id) : null;

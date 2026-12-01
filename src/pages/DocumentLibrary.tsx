@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PersonaLoader } from '@/components/Persona';
 import { Alert, Badge, Button, EmptyState, Input, PageHeader, Select, formatDate } from '@/components/ui';
 import { downloadPdf } from '@/doc/exporter';
+import { downloadExamPdf } from '@/doc/examExporter';
 import { resolveTemplate } from '@/doc/template';
 import { documents, templates, type DocSummary } from '@/lib/db';
 import { listDrafts } from '@/lib/drafts';
@@ -62,8 +63,9 @@ export default function DocumentLibrary() {
               {shown.map((d) => (
                 <tr key={d.id} className="hover:bg-warm-50 dark:hover:bg-plum-900/60">
                   <td className="p-3">
-                    <Link to={`/documents/${d.id}`} className="flex items-center gap-2 font-bold text-plum-900 hover:underline dark:text-plum-50">
+                    <Link to={d.doc_type === 'exam' ? `/exams/${d.id}` : `/documents/${d.id}`} className="flex items-center gap-2 font-bold text-plum-900 hover:underline dark:text-plum-50">
                       <FileText className="h-4 w-4 shrink-0 text-plum-400" /><span className="line-clamp-2">{d.title}</span>
+                      {d.doc_type === 'exam' && <Badge tone="pink">exam</Badge>}
                       {d.is_favourite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
                     </Link>
                     {localDrafts.includes(d.id) && <span className="ml-6 text-[11px] text-amber-600">Unsaved changes on this device</span>}
@@ -78,6 +80,7 @@ export default function DocumentLibrary() {
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="ghost" aria-label="Favourite" onClick={() => act(d.id, () => documents.update(d.id, { is_favourite: !d.is_favourite }))}><Star className={`h-4 w-4 ${d.is_favourite ? 'fill-current' : ''}`} /></Button>
                       <Button size="sm" variant="ghost" aria-label="Download PDF" loading={busyId === d.id} onClick={() => act(d.id, async () => {
+                        if (d.doc_type === 'exam') { const ex = await documents.getExam(d.id); if (ex) await downloadExamPdf(ex.content, 'student'); return; }
                         const full = await documents.get(d.id);
                         if (!full) return;
                         const t = full.template_id ? await templates.get(full.template_id) : null;

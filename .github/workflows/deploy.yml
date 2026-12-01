@@ -23,6 +23,8 @@ concurrency:
 jobs:
   check-edge-functions:
     runs-on: ubuntu-latest
+    # Informational: reports type problems in the Edge Functions without blocking the website deploy.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2

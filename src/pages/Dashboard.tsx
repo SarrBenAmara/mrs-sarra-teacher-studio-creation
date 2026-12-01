@@ -78,7 +78,7 @@ export default function Dashboard() {
               <ul className="divide-y divide-plum-100 dark:divide-plum-800">
                 {data.recent.map((d) => (
                   <li key={d.id}>
-                    <Link to={`/documents/${d.id}`} className="flex items-center gap-3 py-2.5 hover:text-plum-600">
+                    <Link to={d.doc_type === 'exam' ? `/exams/${d.id}` : `/documents/${d.id}`} className="flex items-center gap-3 py-2.5 hover:text-plum-600">
                       <FileText className="h-5 w-5 shrink-0 text-plum-400" />
                       <span className="min-w-0 flex-1 truncate font-bold text-plum-900 dark:text-plum-50">{d.title}</span>
                       <span className="hidden text-xs text-plum-500 sm:inline">{[d.subject, d.year_group].filter(Boolean).join(' · ')}</span>
