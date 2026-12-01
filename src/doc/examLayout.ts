@@ -25,7 +25,7 @@ export const EXAM_TEMPLATE: ExamTemplate = {
   bodySize: 10.5,
   showSecondLogo: false,
   logoAspect: 2.466,
-  secondLogoAspect: 3.2
+  secondLogoAspect: 6.09
 };
 
 const A4 = { w: 595.28, h: 841.89 };
@@ -107,7 +107,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet,
     const logoH = 46;
     out.push({ t: 'image', key: 'logo', x: left, y: yy, w: logoH * tpl.logoAspect, h: logoH });
     if (tpl.showSecondLogo) {
-      const h2 = 34, w2 = h2 * tpl.secondLogoAspect;
+      const h2 = 36, w2 = h2 * tpl.secondLogoAspect;
       out.push({ t: 'image', key: 'logo2', x: right - w2, y: yy + (logoH - h2) / 2, w: w2, h: h2 });
     }
     yy += logoH + 22;
