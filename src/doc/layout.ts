@@ -200,11 +200,26 @@ export function layoutLesson(doc: LessonDocument, tpl: TemplateConfig, fonts: Fo
     const imgSize = compact ? 34 : 54;
     const titleSize = compact ? ty.titleSize * 0.62 : ty.titleSize;
     const blockH = Math.max(imgSize, titleSize * 1.2);
-    if (tpl.header.leftImage !== 'none') out.push({ t: 'image', key: tpl.header.leftImage === 'logo' ? 'logo' : 'persona', x: left, y: yy, w: imgSize, h: imgSize });
-    if (tpl.header.rightImage !== 'none') out.push({ t: 'image', key: tpl.header.rightImage === 'logo' ? 'logo' : 'persona', x: right - imgSize, y: yy, w: imgSize, h: imgSize });
+    // Header images. The school logo keeps its own proportions (wide), the persona is square.
+    const slot = (kind: 'persona' | 'logo' | 'none') => {
+      if (kind === 'none') return null;
+      if (kind === 'persona') return { key: 'persona' as const, w: imgSize, h: imgSize };
+      const aspect = tpl.header.logoAspect || 1;
+      const w = Math.min(imgSize * aspect, contentW * 0.3);
+      return { key: 'logo' as const, w, h: w / aspect };
+    };
+    const L = slot(tpl.header.leftImage);
+    const R = slot(tpl.header.rightImage);
+    if (L) out.push({ t: 'image', key: L.key, x: left, y: yy + (imgSize - L.h) / 2, w: L.w, h: L.h });
+    if (R) out.push({ t: 'image', key: R.key, x: right - R.w, y: yy + (imgSize - R.h) / 2, w: R.w, h: R.h });
+    // Centre the title in the free space between the two images (never overlapping them).
+    const gapL = left + (L ? L.w + 8 : 0);
+    const gapR = right - (R ? R.w + 8 : 0);
     const title = fonts.sanitize('title', tpl.header.title);
-    const tw = fonts.width('title', title, titleSize);
-    text(out, title, left + (contentW - tw) / 2, baselineIn(yy, blockH, titleSize, 'title'), 'title', titleSize, C.primary);
+    let tSize = titleSize;
+    while (fonts.width('title', title, tSize) > gapR - gapL && tSize > 16) tSize -= 1;
+    const tw = fonts.width('title', title, tSize);
+    text(out, title, gapL + (gapR - gapL - tw) / 2, baselineIn(yy, blockH, tSize, 'title'), 'title', tSize, C.primary);
     yy += blockH + (compact ? 6 : 10);
 
     // info grid: two label/value pairs per row

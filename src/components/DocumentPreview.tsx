@@ -8,7 +8,7 @@ import { Alert } from './ui';
 
 const IMG: Record<'persona' | 'logo', string> = {
   persona: `${import.meta.env.BASE_URL}brand/persona-256.png`,
-  logo: `${import.meta.env.BASE_URL}brand/persona-256.png`
+  logo: `${import.meta.env.BASE_URL}brand/school-logo.png`
 };
 
 let styleInjected = false;

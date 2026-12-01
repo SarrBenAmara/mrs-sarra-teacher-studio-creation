@@ -27,6 +27,8 @@ export interface TemplateConfig {
     repeat: 'full' | 'compact';
     leftImage: 'persona' | 'none' | 'logo';
     rightImage: 'persona' | 'none' | 'logo';
+    /** Width ÷ height of the school logo image (public/brand/school-logo.png). */
+    logoAspect: number;
   };
   sections: { gap: number; panelPadding: number; radius: number; barHeight: number; uppercaseHeadings: boolean };
   footer: { show: boolean; text: 'topic' | 'title' | 'none' };
@@ -60,8 +62,9 @@ export const CLASSIC_TEMPLATE: TemplateConfig = {
       { label: 'SECTION', key: 'yearGroup' }
     ],
     repeat: 'full',
-    leftImage: 'persona',
-    rightImage: 'none'
+    leftImage: 'logo',
+    rightImage: 'persona',
+    logoAspect: 2.466
   },
   sections: { gap: 10, panelPadding: 10, radius: 8, barHeight: 20, uppercaseHeadings: true },
   footer: { show: true, text: 'topic' },

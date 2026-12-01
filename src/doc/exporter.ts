@@ -5,17 +5,22 @@ import { renderPdf } from './pdf';
 import type { TemplateConfig } from './template';
 import { AppError, friendly } from '@/lib/errors';
 
-let personaBytes: Promise<Uint8Array> | null = null;
-function persona(): Promise<Uint8Array> {
-  personaBytes ??= fetch(`${import.meta.env.BASE_URL}brand/persona-512.png`).then(async (r) => new Uint8Array(await r.arrayBuffer()));
-  return personaBytes;
+const imageCache = new Map<string, Promise<Uint8Array>>();
+function brandImage(file: string): Promise<Uint8Array> {
+  if (!imageCache.has(file)) {
+    imageCache.set(file, fetch(`${import.meta.env.BASE_URL}brand/${file}`).then(async (r) => {
+      if (!r.ok) throw new Error(`${file} missing`);
+      return new Uint8Array(await r.arrayBuffer());
+    }));
+  }
+  return imageCache.get(file)!;
 }
 
 export async function buildPdf(doc: LessonDocument, tpl: TemplateConfig): Promise<Blob> {
   try {
     const fonts = await getBrowserFontSet();
     const layout = layoutLesson(doc, tpl, fonts);
-    const bytes = await renderPdf(layout, fonts, { persona: await persona() }, { title: doc.meta.title, author: doc.meta.teacher, subject: doc.meta.subject });
+    const bytes = await renderPdf(layout, fonts, { persona: await brandImage('persona-512.png'), logo: await brandImage('school-logo.png') }, { title: doc.meta.title, author: doc.meta.teacher, subject: doc.meta.subject });
     return new Blob([bytes], { type: 'application/pdf' });
   } catch (e) {
     console.error(e);
