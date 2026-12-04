@@ -46,7 +46,8 @@ export async function renderPdf(
   pdf.setProducer('Teacher Studio document engine');
 
   const embedded = {} as Record<FontKey, PDFFont>;
-  for (const key of Object.keys(fonts.fonts) as FontKey[]) {
+  const usedFonts = new Set(layout.pages.flatMap((p) => p.items.filter((i) => i.t === 'text').map((i) => (i as { font: FontKey }).font)));
+  for (const key of usedFonts) {
     embedded[key] = await pdf.embedFont(fonts.fonts[key].bytes, {
       subset: false,
       features: FONT_FEATURES as unknown as Record<string, boolean>

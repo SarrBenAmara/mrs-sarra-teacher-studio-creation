@@ -18,8 +18,8 @@ function check(l: LayoutResult) {
     const texts = p.items.filter((i): i is Extract<DrawItem, { t: 'text' }> => i.t === 'text');
     const boxes = texts.map((t) => ({ t, x0: t.x, x1: t.x + fonts.width(t.font, t.text, t.size), y0: t.y - fonts.ascent(t.font, t.size), y1: t.y + fonts.descent(t.font, t.size) }));
     for (const b of boxes) {
-      expect(b.x0).toBeGreaterThanOrEqual(47.9);
-      expect(b.x1).toBeLessThanOrEqual(p.width - 47.9);
+      expect(b.x0).toBeGreaterThanOrEqual(31.5);
+      expect(b.x1).toBeLessThanOrEqual(p.width - 31.5);
       expect(b.y0).toBeGreaterThanOrEqual(30);
       expect(b.y1).toBeLessThanOrEqual(p.height - 10);
     }
@@ -69,7 +69,12 @@ describe('exam layout', () => {
     expect(l.pages.length).toBeGreaterThanOrEqual(3);
     const cover = l.pages[0].items.filter((i) => i.t === 'text').map((i) => (i as { text: string }).text);
     expect(cover).toContain('Name:');
-    expect(cover).toContain('/ 100');
+    // like the Canva original, the Score box is empty unless "/ total" is switched on
+    expect(cover).not.toContain('/ 100');
+    const withTotal = layoutExam(doc, { ...EXAM_TEMPLATE, showScoreTotal: true }, fonts, { mode: 'student' });
+    expect(withTotal.pages[0].items.map((i) => (i as { text?: string }).text)).toContain('/ 100');
+    // exam papers are set in Carlito (Calibri metrics)
+    expect(l.pages[0].items.some((i) => i.t === 'text' && i.font === 'examBold')).toBe(true);
     expect(cover.join(' ')).toMatch(/total mark for this paper is 100/);
     // the cover page holds no questions
     expect(cover.join(' ')).not.toMatch(/Question 1/);
@@ -93,10 +98,15 @@ describe('exam layout', () => {
     check(l);
     check(layoutExam(doc, EXAM_TEMPLATE, fonts, { mode: 'answers' }));
   });
-  it('prints science symbols with the fallback font', () => {
+  it('prints science symbols', () => {
     const doc = ExamDocumentSchema.parse(sampleExam(IMG));
     const key = layoutExam(doc, EXAM_TEMPLATE, fonts, { mode: 'answers' });
-    const sym = key.pages.flatMap((p) => p.items).filter((i) => i.t === 'text' && (i as { font: string }).font.startsWith('symbol'));
-    expect(sym.map((s) => (s as { text: string }).text).join('')).toContain('ρ');
+    const text = key.pages.flatMap((p) => p.items).filter((i) => i.t === 'text').map((s) => (s as { text: string }).text).join(' ');
+    expect(text).toContain('ρ');
+    expect(fonts.split('examBody', 'ρ → x').map((r) => r.text).join('')).toBe('ρ → x');
+  });
+  it('does not add an empty question page when there are no questions yet', () => {
+    const doc = { ...ExamDocumentSchema.parse(sampleExam(IMG)), parts: [] };
+    expect(layoutExam(doc, EXAM_TEMPLATE, fonts, { mode: 'student' }).pages.length).toBe(1);
   });
 });

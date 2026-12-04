@@ -18,18 +18,22 @@ export interface ExamTemplate {
   /** Width ÷ height of the logos (public/brand/school-logo.png and second-logo.png). */
   logoAspect: number;
   secondLogoAspect: number;
+  /** Print "/ total" in the Score box (the Canva original leaves it empty). */
+  showScoreTotal: boolean;
 }
 
 export const EXAM_TEMPLATE: ExamTemplate = {
   colors: { panel: '#A3B9D6', box: '#FFFFFF', text: '#111827', muted: '#4B5563', line: '#B9BEC7', accent: '#1F3A6E', answer: '#B42318' },
-  bodySize: 10.5,
+  bodySize: 11.25,
   showSecondLogo: false,
   logoAspect: 2.466,
-  secondLogoAspect: 6.09
+  secondLogoAspect: 6.09,
+  showScoreTotal: false
 };
 
 const A4 = { w: 595.28, h: 841.89 };
-const M = { left: 48, right: 48, top: 40, bottom: 52 };
+const M = { left: 38, right: 38, top: 40, bottom: 52 };
+const EXAM_FONTS = { body: 'examBody', bold: 'examBold', italic: 'examItalic' } as const;
 
 interface Unit {
   h: number;
@@ -42,7 +46,9 @@ interface Unit {
 
 export interface ExamLayoutOptions { mode: 'student' | 'answers' }
 
-export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet, opts: ExamLayoutOptions = { mode: 'student' }): LayoutResult {
+export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: FontSet, opts: ExamLayoutOptions = { mode: 'student' }): LayoutResult {
+  // Exam papers are set in Carlito (Calibri metrics), like the Canva original.
+  const fonts = baseFonts.alias(EXAM_FONTS);
   const W = A4.w, H = A4.h;
   const left = M.left, right = W - M.right, contentW = right - left;
   const top = M.top, bottom = H - M.bottom;
@@ -100,68 +106,70 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet,
   };
 
   // ------------------------------------------------------------------ cover page (student paper)
+  // Positions measured from Mrs Sarra's Canva exam (A4, points). Only the text varies.
   const drawCover = () => {
     newPage();
     const out = page.items;
-    let yy = top;
-    const logoH = 46;
-    out.push({ t: 'image', key: 'logo', x: left, y: yy, w: logoH * tpl.logoAspect, h: logoH });
+    const S = 12; // body size on the cover
+    const cap = (_f: FontKey, sz: number) => sz * 0.6416; // Carlito cap height
+    const at = (s: string, x: number, capTop: number, f: FontKey = 'body', sz = S) =>
+      txt(out, fonts.sanitize(f, s), x, capTop + cap(f, sz), f, sz);
+
+    // logos
+    const logoH = 44;
+    out.push({ t: 'image', key: 'logo', x: 47, y: 33, w: logoH * tpl.logoAspect, h: logoH });
     if (tpl.showSecondLogo) {
-      const h2 = 36, w2 = h2 * tpl.secondLogoAspect;
-      out.push({ t: 'image', key: 'logo2', x: right - w2, y: yy + (logoH - h2) / 2, w: w2, h: h2 });
+      const h2 = 31.5, w2 = h2 * tpl.secondLogoAspect;
+      out.push({ t: 'image', key: 'logo2', x: 536 - w2, y: 38, w: w2, h: h2 });
     }
-    yy += logoH + 22;
-    const infoLine = (s: string) => { txt(out, fonts.sanitize('bold', s), left, baseline(yy, 15, 10, 'bold'), 'bold', 10); yy += 15; };
-    if (meta.yearGroup) infoLine(meta.yearGroup);
-    if (meta.teacher) infoLine(`Teacher : ${meta.teacher}`);
-    yy += 14;
 
-    // blue panel with title + Name / Date / Score
-    const pad = 16;
-    const titleLines = wrapRuns(fonts, [{ text: meta.title, font: 'bold' }], contentW - 2 * pad, 28);
-    const titleH = titleLines.length * 34 + 26;
-    const boxH = 40;
-    const panelH = titleH + boxH * 2 + 14 + pad + 4;
-    out.push({ t: 'rect', x: left, y: yy, w: contentW, h: panelH, r: 16, fill: C.panel });
+    // Year / Teacher
+    let yy = 125;
+    if (meta.yearGroup) { at(meta.yearGroup, 38, yy, 'bold', 13); yy += 17.4; }
+    if (meta.teacher) { at(`Teacher : ${meta.teacher}`, 38, yy, 'bold', 13); yy += 17.4; }
+
+    // blue panel: title, Name, Date, Score
+    const px = 20.6, pw = 552.6, pTop = Math.max(172.6, yy + 13);
+    const tSize = 38, tLH = 44;
+    const titleLines = wrapRuns(fonts, [{ text: meta.title, font: 'bold' }], pw - 40, tSize);
+    const extra = Math.max(0, titleLines.length - 1) * tLH;
+    const nameTop = pTop + 98.4 + extra, rowTop = nameTop + 72, boxH = 63.4;
+    const pBottom = rowTop + boxH + 17;
+    out.push({ t: 'rect', x: px, y: pTop, w: pw, h: pBottom - pTop, r: 18, fill: C.panel });
     titleLines.forEach((ln, i) => {
-      const x0 = left + (contentW - ln.width) / 2;
-      for (const s of ln.segs) txt(out, s.text, x0 + s.x, baseline(yy + 14 + i * 34, 34, 28, 'bold'), 'bold', 28);
+      const x0 = px + (pw - ln.width) / 2;
+      for (const sg of ln.segs) txt(out, sg.text, x0 + sg.x, pTop + 57.6 + i * tLH, sg.font, tSize);
     });
-    let by = yy + titleH;
-    const box = (x: number, w: number, label: string, rightText = '') => {
-      out.push({ t: 'rect', x, y: by, w, h: boxH, r: 10, fill: C.box });
-      txt(out, label, x + 12, baseline(by, boxH, 10.5), 'body', 10.5);
-      if (rightText) {
-        const tw = fonts.width('bold', rightText, 12);
-        txt(out, rightText, x + w - 14 - tw, baseline(by, boxH, 12, 'bold'), 'bold', 12);
-      }
+    const box = (x: number, w: number, top: number, label: string) => {
+      out.push({ t: 'rect', x, y: top, w, h: boxH, r: 11, fill: C.box });
+      at(label, x + 12.6, top + 23, 'body', 14);
     };
-    box(left + pad, contentW - 2 * pad, 'Name:');
-    by += boxH + 14;
-    const half = (contentW - 2 * pad - 14) / 2;
-    box(left + pad, half, 'Date:', '');
-    box(left + pad + half + 14, half, 'Score', `/ ${fmt(meta.totalMarks)}`);
-    yy += panelH + 22;
-
-    const small = 9.5, sl = small * 1.55;
-    const line = (s: string, font: FontKey = 'body', indent = 0, gapAfter = 0) => {
-      for (const ln of wrapRuns(fonts, [{ text: s, font }], contentW - indent, small)) {
-        for (const sg of ln.segs) txt(out, sg.text, left + indent + sg.x, baseline(yy, sl, small, sg.font), sg.font, small);
-        yy += sl;
-      }
-      yy += gapAfter;
-    };
-    if (meta.durationMinutes) line(`${meta.durationMinutes} minutes`, 'body', 0, 8);
-    if (meta.materials) line(meta.materials, 'body', 6, 12);
-    if (meta.instructions.length) {
-      line('INSTRUCTIONS', 'bold', 0, 4);
-      meta.instructions.forEach((s) => line(`•  ${s}`));
-      yy += 12;
+    box(31.7, 527.3, nameTop, 'Name:');
+    box(31.7, 234.3, rowTop, 'Date:');
+    box(315, 244, rowTop, 'Score');
+    if (tpl.showScoreTotal) {
+      const t = `/ ${fmt(meta.totalMarks)}`;
+      txt(out, t, 559 - 16 - fonts.width('bold', t, 12), rowTop + 25 + cap('bold', 12), 'bold', 12);
     }
-    const info = meta.information.length ? meta.information : [];
-    if (info.length) {
-      line('INFORMATION', 'bold', 0, 4);
-      info.forEach((s) => line(`•  ${s}`));
+
+    // duration, materials, INSTRUCTIONS, INFORMATION
+    yy = pBottom + 46.2;
+    const wrapAt = (s: string, x: number, f: FontKey, step: number) => {
+      for (const ln of wrapRuns(fonts, [{ text: s, font: f }], 560 - x, S)) {
+        for (const sg of ln.segs) txt(out, sg.text, x + sg.x, yy + cap(sg.font, S), sg.font, S);
+        yy += step;
+      }
+    };
+    if (meta.durationMinutes) { at(`${meta.durationMinutes} minutes`, 36, yy, 'body', 14); yy += 31.7; }
+    if (meta.materials) { wrapAt(meta.materials, 47.5, 'body', 16.6); yy += 39.6 - 16.6; }
+    if (meta.instructions.length) {
+      at('INSTRUCTIONS', 38, yy, 'bold'); yy += 33.2;
+      meta.instructions.forEach((s) => wrapAt(`• ${s}`, 31.7, 'body', 16.6));
+      yy += 38 - 16.6;
+    }
+    if (meta.information.length) {
+      at('INFORMATION', 44, yy, 'bold'); yy += 23.8;
+      meta.information.forEach((s) => wrapAt(`• ${s}`, 31.7, 'body', 15.8));
     }
   };
 
@@ -363,7 +371,6 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet,
   // ------------------------------------------------------------------ assemble
   if (opts.mode === 'student') {
     drawCover();
-    newPage();
   } else {
     newPage();
     const h1 = 'ANSWER KEY';
@@ -391,6 +398,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet,
     units.push(...paraUnits([{ text: `Total: ${fmt(doc.parts.reduce((s, p) => s + partMarks(p), 0))} / ${fmt(meta.totalMarks)} marks`, font: 'bold' }], left, contentW, { gap: 20 }));
   }
 
+  if (opts.mode === 'student' && units.length) newPage();
   flowUnits(units);
 
   // ------------------------------------------------------------------ footers
@@ -407,6 +415,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, fonts: FontSet,
     p.items.push({ t: 'text', x: right - fonts.width('body', n, 10), y: fy, text: n, font: 'body', size: 10, color: C.text });
   });
 
+  for (const p of pages) for (const it of p.items) if (it.t === 'text' && it.font in EXAM_FONTS) it.font = EXAM_FONTS[it.font as keyof typeof EXAM_FONTS];
   return { pages, sectionPages: {} };
 
   // Pagination with keep-together chains.

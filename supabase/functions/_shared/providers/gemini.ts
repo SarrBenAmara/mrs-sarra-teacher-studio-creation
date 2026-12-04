@@ -6,6 +6,14 @@ function key(): string | undefined {
   return Deno.env.get('GEMINI_API_KEY') || undefined;
 }
 
+/** A lighter model to try when the chosen one is overloaded (null if none). */
+export function fallbackModel(model: string): string | null {
+  if (/lite/i.test(model)) return null;
+  if (/flash/i.test(model)) return model.replace(/flash/i, 'flash-lite');
+  if (/pro/i.test(model)) return model.replace(/pro/i, 'flash');
+  return null;
+}
+
 function mapError(status: number, body: string): AIError {
   let message = body;
   try {
@@ -48,11 +56,11 @@ export const gemini: AIProvider = {
         ...(req.json ? { responseMimeType: 'application/json' } : {})
       }
     });
-    const attempt = async (timeoutMs: number): Promise<Response> => {
+    const attempt = async (timeoutMs: number, model = req.model): Promise<Response> => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        return await fetch(`${BASE}/models/${encodeURIComponent(req.model)}:generateContent`, {
+        return await fetch(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST', signal: controller.signal,
           headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
           body: payload
@@ -80,6 +88,15 @@ export const gemini: AIProvider = {
       await res.body?.cancel();
       await new Promise((r) => setTimeout(r, 2500));
       res = await attempt(120_000);
+    }
+
+    // Still overloaded: switch once to a lighter model of the same family (e.g. flash → flash-lite),
+    // if there is enough time left before Supabase's 150 s limit.
+    const fallback = fallbackModel(req.model);
+    if (res.status >= 500 && fallback && Date.now() - t0 < 60_000) {
+      await res.body?.cancel();
+      res = await attempt(140_000 - (Date.now() - t0), fallback);
+      if (res.status === 404) throw new AIError('unavailable', `Gemini (${req.model}) is overloaded right now. Please retry in a minute, or choose another model in AI Engine Settings.`, 503);
     }
 
     const body = await res.text();

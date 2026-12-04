@@ -24,7 +24,7 @@ async function call<T>(fn: string, body: unknown): Promise<T> {
   if (!res.ok) {
     const code = parsed?.error?.code ?? (res.status === 401 ? 'unauthenticated' : 'unknown');
     const detail = parsed?.error?.message as string | undefined;
-    const message = code === 'invalid_response' || code === 'bad_request' || code === 'unknown' || code === 'missing_prompt' || code === 'bad_resource'
+    const message = code === 'invalid_response' || code === 'unavailable' || code === 'timeout' || code === 'bad_request' || code === 'unknown' || code === 'missing_prompt' || code === 'bad_resource'
       ? detail ?? friendly(code)
       : friendly(code, detail);
     throw new AppError(code, message, !['forbidden', 'not_configured', 'invalid_credentials'].includes(code));

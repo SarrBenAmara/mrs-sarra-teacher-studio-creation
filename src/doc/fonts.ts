@@ -1,7 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
 
 /** Logical font roles used by templates. */
-export type FontKey = 'body' | 'bold' | 'italic' | 'heading' | 'title' | 'symbol' | 'symbolBold';
+export type FontKey = 'body' | 'bold' | 'italic' | 'heading' | 'title' | 'symbol' | 'symbolBold' | 'examBody' | 'examBold' | 'examItalic';
 
 export const FONT_FILES: Record<FontKey, { file: string; family: string; weight: number; style: 'normal' | 'italic' }> = {
   body: { file: 'Nunito-Regular.ttf', family: 'TS Nunito', weight: 400, style: 'normal' },
@@ -11,7 +11,11 @@ export const FONT_FILES: Record<FontKey, { file: string; family: string; weight:
   title: { file: 'Fredoka-Bold.ttf', family: 'TS Fredoka', weight: 700, style: 'normal' },
   // Fallback for science/maths symbols the main fonts lack (Greek, arrows, operators, sub/superscripts).
   symbol: { file: 'DejaVuSans-Symbols.ttf', family: 'TS Symbols', weight: 400, style: 'normal' },
-  symbolBold: { file: 'DejaVuSans-Bold-Symbols.ttf', family: 'TS Symbols', weight: 700, style: 'normal' }
+  symbolBold: { file: 'DejaVuSans-Bold-Symbols.ttf', family: 'TS Symbols', weight: 700, style: 'normal' },
+  // Exam papers use Carlito (metric-compatible with Calibri, as in Mrs Sarra's Canva exam).
+  examBody: { file: 'Carlito-Regular.ttf', family: 'TS Carlito', weight: 400, style: 'normal' },
+  examBold: { file: 'Carlito-Bold.ttf', family: 'TS Carlito', weight: 700, style: 'normal' },
+  examItalic: { file: 'Carlito-Italic.ttf', family: 'TS Carlito', weight: 400, style: 'italic' }
 };
 
 /**
@@ -37,6 +41,13 @@ export interface LoadedFont {
 export class FontSet {
   private cache = new Map<string, number>();
   constructor(public fonts: Record<FontKey, LoadedFont>) {}
+
+  /** A view of this set where some roles use other fonts (e.g. body → examBody), for measuring. */
+  alias(map: Partial<Record<FontKey, FontKey>>): FontSet {
+    const f = { ...this.fonts };
+    for (const [k, v] of Object.entries(map) as [FontKey, FontKey][]) f[k] = this.fonts[v];
+    return new FontSet(f);
+  }
 
   /** Width of `text` in points at `size`. */
   width(key: FontKey, text: string, size: number): number {
