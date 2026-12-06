@@ -30,7 +30,7 @@ export function sampleExam(diagram: { dataUrl: string; width: number; height: nu
         { id: 'q5', kind: 'matching', title: 'Matching', instructions: 'Match each process (1–3) to its description (A–C). (2 marks each)', marks: 6, image: null,
           left: ['Feeding', 'Respiration', 'Decomposition'],
           right: ['Carbon compounds in dead matter are broken down by microorganisms.', 'Carbon passes from one organism to another when it is eaten.', 'Carbon dioxide is released when cells break down food to release energy.'],
-          answers: [1, 2, 0] },
+          answers: [1, 2, 0], showLetters: true },
         { id: 'q6', kind: 'shortAnswer', title: 'Carbon cycle reasoning', instructions: '', marks: 12, image: null, items: [
           { id: 'a', label: '', prompt: 'Name TWO stores of carbon in the carbon cycle.', marks: 2, lines: 2, working: false, answer: 'Any two: atmosphere, oceans, fossil fuels, living organisms, soil.' },
           { id: 'b', label: '', prompt: 'Explain how carbon moves from a plant to an animal and then back into the atmosphere.', marks: 6, lines: 5, working: false, answer: 'Feeding transfers carbon compounds; respiration in the animal releases CO2.' },

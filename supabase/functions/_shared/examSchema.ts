@@ -74,7 +74,9 @@ export const QuestionSchema = z.discriminatedUnion('kind', [
     left: z.array(text(500).min(1)).min(2).max(12),
     right: z.array(text(800).min(1)).min(2).max(12),
     /** For each left item, the index of the matching right item. */
-    answers: z.array(z.number().int().min(0).max(11))
+    answers: z.array(z.number().int().min(0).max(11)),
+    /** Letters A, B, C… on the right column and an answer line (off = students only draw lines). */
+    showLetters: z.boolean().default(true)
   }),
   z.object({
     ...base, kind: z.literal('gapFill'),

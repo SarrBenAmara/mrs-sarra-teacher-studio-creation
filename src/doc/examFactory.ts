@@ -22,7 +22,7 @@ export function newQuestion(kind: QuestionKind, marks = 4): Question {
     case 'shortAnswer':
       return { ...base, kind, title: 'Short answer', items: [{ id: uid(), label: '', prompt: 'Question…', marks: null, lines: 2, working: false, answer: '' }] };
     case 'matching':
-      return { ...base, kind, left: ['Term 1', 'Term 2', 'Term 3'], right: ['Description A', 'Description B', 'Description C'], answers: [0, 1, 2] };
+      return { ...base, kind, left: ['Term 1', 'Term 2', 'Term 3'], right: ['Description A', 'Description B', 'Description C'], answers: [0, 1, 2], showLetters: true };
     case 'gapFill':
       return { ...base, kind, text: 'Write the text here and put each gap in double brackets, like [[answer]].', wordBank: true, extraWords: [] };
     case 'diagram':

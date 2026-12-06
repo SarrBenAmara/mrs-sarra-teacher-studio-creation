@@ -114,7 +114,7 @@ function adaptQuestion(q: Question, o: SenOptions, changes: string[], label: str
           instructions: 'Draw a line to match each question to the correct answer.',
           left: q.items.map((it) => clean(it.prompt)),
           right: order.map((i) => answers[i]!),
-          answers: q.items.map((_, i) => order.indexOf(i))
+          answers: q.items.map((_, i) => order.indexOf(i)), showLetters: true
         };
       }
       // three or more short answers → circle the answer, using the other answers as choices

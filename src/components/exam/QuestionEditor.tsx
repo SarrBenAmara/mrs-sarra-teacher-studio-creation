@@ -212,6 +212,8 @@ function KindEditor({ q, set }: { q: Question; set: Upd }) {
               const right = order.map((k) => all[k]);
               set({ ...q, right, answers: q.left.map((_, i) => order.indexOf(i)) });
             }}>Mix up the answers</Button>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-plum-700" checked={q.showLetters !== false}
+              onChange={(e) => set({ ...q, showLetters: e.target.checked })} />Show letters A, B, C… and an answer line (untick: students only draw lines)</label>
           {rows < 12 && <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => set({ ...q, left: [...q.left, ''], right: [...q.right, ''], answers: [...q.answers, q.right.length] })}>Add row</Button>}
           </div>
         </div>

@@ -279,10 +279,11 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         // Two plain columns (1, 2, 3… and A, B, C…) with a dot at the end of each item to join with a line.
         const gapW = 70, x1 = left + 10, colW = (contentW - 10 - gapW) / 2, x2 = x1 + colW + gapW;
         const num = size * 1.8;
+        const letters = q.showLetters !== false;
         const rows = Math.max(q.left.length, q.right.length);
         for (let r = 0; r < rows; r++) {
           const lLines = q.left[r] ? wrapRuns(fonts, parseInline(q.left[r]), colW - num - 14, size) : [];
-          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(q.right[r]), colW - num, size) : [];
+          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(q.right[r]), colW - (letters ? num : 0), size) : [];
           const h = Math.max(lLines.length, rLines.length, 1) * lh;
           u.push(blockUnit(h, (yy, out) => {
             if (lLines.length) {
@@ -292,13 +293,15 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
             }
             if (rLines.length) {
               out.push({ t: 'circle', cx: x2 - 14, cy: yy + lh / 2, r: 2.4, fill: '#111827' });
-              txt(out, `${LETTERS[r]}.`, x2, baseline(yy, lh, size, 'bold'), 'bold', size);
-              rLines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x2 + num + sg.x, baseline(yy + k * lh, lh, size, sg.font), sg.font, size); });
+              if (letters) txt(out, `${LETTERS[r]}.`, x2, baseline(yy, lh, size, 'bold'), 'bold', size);
+              rLines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x2 + (letters ? num : 0) + sg.x, baseline(yy + k * lh, lh, size, sg.font), sg.font, size); });
             }
           }, r === 0 ? 10 : 9, r < rows - 1));
         }
-        const ans = q.left.map((_, i) => `${i + 1} → ______`).join('     ');
-        u.push(...paraUnits([{ text: 'Answers:   ', font: 'bold' }, { text: ans, font: 'body' }], x1, contentW - 10, { gap: 14 }));
+        if (letters) {
+          const ans = q.left.map((_, i) => `${i + 1} → ______`).join('     ');
+          u.push(...paraUnits([{ text: 'Answers:   ', font: 'bold' }, { text: ans, font: 'body' }], x1, contentW - 10, { gap: 14 }));
+        }
         break;
       }
       case 'gapFill': {
@@ -400,7 +403,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
       case 'matching':
         q.left.forEach((l, i) => {
           const a = q.answers[i];
-          u.push(...red([{ text: `${i + 1} → ${LETTERS[a ?? 0] ?? '?'}`, font: 'bold' }, { text: `   ${l}  —  ${q.right[a ?? -1] ?? '?'}`, font: 'body' }]));
+          u.push(...red([{ text: q.showLetters !== false ? `${i + 1} → ${LETTERS[a ?? 0] ?? '?'}` : `${i + 1} →`, font: 'bold' }, { text: `   ${l}  —  ${q.right[a ?? -1] ?? '?'}`, font: 'body' }]));
         });
         break;
       case 'gapFill':
