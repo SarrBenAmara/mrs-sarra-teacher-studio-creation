@@ -10,11 +10,14 @@ export default defineConfig(({ mode }) => {
   const base = env.VITE_BASE_PATH || '/';
   return {
     base,
+    // Shown at the bottom of the sidebar, so it is easy to check which version is open.
+    define: { __APP_VERSION__: JSON.stringify((process.env.GITHUB_SHA ?? 'local').slice(0, 7)) },
     resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
     plugins: [
       react(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: false, // registered in src/main.tsx (checks for updates and reloads)
         includeAssets: ['brand/persona-192.png', 'brand/persona-512.png', 'fonts/*.ttf'],
         manifest: {
           name: 'Mrs Sarra — Teacher Studio',

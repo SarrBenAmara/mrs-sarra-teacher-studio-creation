@@ -91,6 +91,7 @@ export function AppShell() {
           <button onClick={toggleCollapse} className="m-2 flex items-center justify-center gap-2 rounded-xl py-2 text-xs text-plum-200 hover:bg-white/10" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <ChevronsRight className="h-4 w-4" /> : <><ChevronsLeft className="h-4 w-4" /> Collapse</>}
           </button>
+          {!collapsed && <p className="pb-2 text-center text-[10px] text-plum-300/70">Version {__APP_VERSION__}</p>}
         </aside>
 
         {/* Mobile drawer */}
