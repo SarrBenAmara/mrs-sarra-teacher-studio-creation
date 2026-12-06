@@ -33,6 +33,8 @@ export const EXAM_TEMPLATE: ExamTemplate = {
 
 const A4 = { w: 595.28, h: 841.89 };
 const M = { left: 38, right: 38, top: 40, bottom: 52 };
+/** Body size: SEN large print is 14 pt (instead of 11.25). */
+const meta_size = (doc: ExamDocument, tpl: ExamTemplate) => (doc.meta.largePrint ? 14 : tpl.bodySize);
 const EXAM_FONTS = { body: 'examBody', bold: 'examBold', italic: 'examItalic' } as const;
 
 interface Unit {
@@ -53,7 +55,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
   const left = M.left, right = W - M.right, contentW = right - left;
   const top = M.top, bottom = H - M.bottom;
   const C = tpl.colors;
-  const size = tpl.bodySize;
+  const size = meta_size(doc, tpl);
   const lh = size * 1.45;
   const meta = doc.meta;
   const mk = (n: number, long = true) =>

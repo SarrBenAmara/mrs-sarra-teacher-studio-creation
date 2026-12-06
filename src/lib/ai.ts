@@ -81,6 +81,11 @@ export const ai = {
     meta: { subject?: string; yearGroup?: string; examType?: string; totalMarks: number; title?: string };
     question: { kind: QuestionKind; marks: number; topic?: string; partTitle?: string; count?: number };
   }) => call<{ question: Question; verificationNotes: string[]; appliedMemories: number }>('generate-exam', body),
+  adaptForSen: (body: {
+    mode: 'sen';
+    meta: { subject?: string; yearGroup?: string; examType?: string; totalMarks: number; title?: string };
+    sen: { kinds: string[]; threeChoices: boolean; questions: Question[] };
+  }) => call<{ questions: Question[]; verificationNotes: string[]; model: string }>('generate-exam', body),
   engine: <T>(action: 'status' | 'models' | 'test', provider?: string) => call<T>('ai-engine', { action, provider })
 };
 

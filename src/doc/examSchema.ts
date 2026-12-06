@@ -118,7 +118,11 @@ export const ExamMetaSchema = z.object({
   /** How marks are written next to questions. */
   markStyle: z.enum(['brackets', 'parentheses']).default('brackets'),
   /** Show part totals in part headings, e.g. "(35 MARKS)". */
-  showPartMarks: z.boolean().default(true)
+  showPartMarks: z.boolean().default(true),
+  /** SEN version of an exam (shown as "(SEN)" in the library, never on the paper). */
+  sen: z.boolean().default(false),
+  /** Bigger text and more space (SEN papers). */
+  largePrint: z.boolean().default(false)
 });
 export type ExamMeta = z.infer<typeof ExamMetaSchema>;
 

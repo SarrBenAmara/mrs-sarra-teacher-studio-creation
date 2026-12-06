@@ -85,6 +85,9 @@ export const examples = {
 };
 
 // ----------------------------------------------------------------- documents
+/** Library title: SEN copies are marked "(SEN)" in the app only — the printed cover stays the same. */
+const examTitle = (c: ExamDocument) => (c.meta.sen && !/\(SEN\)/.test(c.meta.title) ? `${c.meta.title} (SEN)` : c.meta.title);
+
 export const documents = {
   list: async (opts: { search?: string; type?: string; favourite?: boolean; status?: string; sort?: 'updated' | 'created' | 'title'; limit?: number } = {}) => {
     let q = supabase.from('generated_documents').select(DOC_SUMMARY);
@@ -110,7 +113,7 @@ export const documents = {
   createExam: async (content: ExamDocument, extra: Partial<DocRow> = {}) => {
     const owner = await uid();
     const row = check(await supabase.from('generated_documents').insert({
-      owner_id: owner, title: content.meta.title, doc_type: 'exam', subject: content.meta.subject || null,
+      owner_id: owner, title: examTitle(content), doc_type: 'exam', subject: content.meta.subject || null,
       year_group: content.meta.yearGroup || null, content, ...extra
     }).select('id').single()) as { id: string };
     await supabase.from('document_versions').insert({ owner_id: owner, document_id: row.id, version: 1, content, note: 'Created' });
@@ -119,7 +122,7 @@ export const documents = {
   saveExam: async (id: string, content: ExamDocument, note = 'Saved') => {
     const owner = await uid();
     check(await supabase.from('generated_documents').update({
-      content, title: content.meta.title, subject: content.meta.subject || null, year_group: content.meta.yearGroup || null
+      content, title: examTitle(content), subject: content.meta.subject || null, year_group: content.meta.yearGroup || null
     }).eq('id', id));
     const last = check(await supabase.from('document_versions').select('version').eq('document_id', id).order('version', { ascending: false }).limit(1)) as { version: number }[];
     check(await supabase.from('document_versions').insert({ owner_id: owner, document_id: id, version: (last[0]?.version ?? 0) + 1, content, note }));

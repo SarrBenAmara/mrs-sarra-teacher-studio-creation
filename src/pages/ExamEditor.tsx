@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Award, Copy, Download, FileClock, KeyRound, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Award, Copy, Download, FileClock, HeartHandshake, KeyRound, Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ExamPreview } from '@/components/exam/ExamPreview';
 import { QuestionEditor } from '@/components/exam/QuestionEditor';
+import { SenDialog } from '@/components/exam/SenDialog';
 import { PersonaLoader } from '@/components/Persona';
 import { Alert, Badge, Button, Card, Field, Input, Modal, Select, Textarea, formatDateTime } from '@/components/ui';
 import { downloadExamPdf, printExamPdf } from '@/doc/examExporter';
@@ -28,6 +29,7 @@ export default function ExamEditor() {
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<'student' | 'answers'>('student');
   const [showCover, setShowCover] = useState(false);
+  const [senOpen, setSenOpen] = useState(false);
   const [restorable, setRestorable] = useState<ExamDocument | null>(null);
   const [versions, setVersions] = useState<{ id: string; version: number; note: string | null; created_at: string }[] | null>(null);
 
@@ -95,6 +97,7 @@ export default function ExamEditor() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link to="/exams" className="rounded-lg p-2 text-plum-600 hover:bg-plum-50 dark:text-plum-200 dark:hover:bg-plum-800" aria-label="Back to exams"><ArrowLeft className="h-5 w-5" /></Link>
         <h1 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-plum-900 dark:text-plum-50 sm:text-2xl">{doc.meta.title} <span className="text-base font-normal text-plum-500">· {doc.meta.yearGroup}</span></h1>
+        {doc.meta.sen && <Badge tone="plum">SEN version</Badge>}
         {dirty && <Badge tone="amber">Unsaved changes</Badge>}
       </div>
 
@@ -104,6 +107,7 @@ export default function ExamEditor() {
         <Button variant="secondary" loading={busy === 'key'} onClick={() => run('key', () => downloadExamPdf(doc, 'answers'))} icon={<KeyRound className="h-4 w-4" />}>Answer key (PDF)</Button>
         <Button variant="ghost" loading={busy === 'print'} onClick={() => run('print', () => printExamPdf(doc, 'student'))} icon={<Printer className="h-4 w-4" />}>Print</Button>
         {row && <>
+          <Button variant="secondary" onClick={() => setSenOpen(true)} icon={<HeartHandshake className="h-4 w-4" />}>Make SEN version</Button>
           <Button variant="ghost" onClick={() => run('dup', async () => nav(`/exams/${await documents.duplicate(row.id)}`))} icon={<Copy className="h-4 w-4" />}>Duplicate</Button>
           <Button variant="ghost" onClick={() => run('ex', async () => {
             if (dirty) { setNotice({ tone: 'info', text: 'Save first, so the example matches what you see.' }); return; }
@@ -150,6 +154,7 @@ export default function ExamEditor() {
                 <Field label="Information (one per line)" className="sm:col-span-2" hint="Updates automatically when you change the total marks, unless you edit it.">
                   <Textarea rows={3} value={doc.meta.information.join('\n')} onChange={(e) => setMeta({ information: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })} />
                 </Field>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="accent-plum-700" checked={doc.meta.largePrint} onChange={(e) => setMeta({ largePrint: e.target.checked })} />Large print (bigger text — for SEN papers)</label>
                 <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="accent-plum-700" checked={doc.meta.showPartMarks} onChange={(e) => setMeta({ showPartMarks: e.target.checked })} />Show marks in part headings, e.g. “PART A — BIOLOGY (35 MARKS)”</label>
               </div>
             )}
@@ -190,6 +195,8 @@ export default function ExamEditor() {
         </div>
       </div>
 
+      {senOpen && <SenDialog open={senOpen} onClose={() => setSenOpen(false)} doc={doc} folder={row?.folder ?? null}
+        onCreated={(newId) => { setSenOpen(false); nav(`/exams/${newId}`); }} />}
       <Modal open={!!versions} onClose={() => setVersions(null)} title="Version history">
         <ul className="divide-y divide-plum-100 dark:divide-plum-800">
           {(versions ?? []).map((v) => (

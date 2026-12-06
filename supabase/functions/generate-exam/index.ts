@@ -11,7 +11,7 @@ import { generateStructured } from '../_shared/structured.ts';
 import { ExamPartSchema, QuestionSchema, QUESTION_KINDS, KIND_LABELS } from '../_shared/examSchema.ts';
 
 interface Body {
-  mode: 'exam' | 'question';
+  mode: 'exam' | 'question' | 'sen';
   prompt: string;
   meta: { subject?: string; yearGroup?: string; examType?: string; totalMarks: number; durationMinutes?: number | null; title?: string; markStyle?: string };
   /** Optional structure the teacher wants: parts with marks and question types. */
@@ -19,7 +19,18 @@ interface Body {
   /** For mode "question". */
   question?: { kind: string; marks: number; topic?: string; partTitle?: string; count?: number };
   resources?: ResourceInput[];
+  /** For mode "sen": questions to rewrite (pictures removed) and the types allowed on the SEN paper. */
+  sen?: { kinds: string[]; threeChoices: boolean; questions: unknown[] };
 }
+
+const SEN_RULES = `You adapt exam questions for students with special educational needs (SEN) in the same class.
+- Rewrite EACH given question as ONE question of an allowed type, testing the SAME knowledge.
+- Keep the same "id" and EXACTLY the same "marks" for each question.
+- Students must not write sentences: they circle, match, fill gaps from a word box, or label from a word box.
+- Use short, simple sentences and everyday words; one idea per sentence; keep subject key words.
+- Multiple choice: the number of options requested, only one clearly correct; distractors plausible but not tricky.
+- Fill in the blanks: one or two words per gap, "wordBank": true, at most 1 extra word.
+- Instructions start with a verb: "Circle…", "Match…", "Fill in…".`;
 
 const QUESTION_SHAPE = `Each question object has: "id" (short unique id), "kind", "title" (e.g. "Multiple choice"), "instructions" (e.g. "Circle ONE answer for each question. (1 mark each)"), "marks" (number), "image": null, plus by kind:
 - "mcq": "items":[{"id","stem","options":[4 strings],"answer": index of the correct option (0-based)}]. Vary the position of the correct answer.
@@ -52,6 +63,7 @@ Deno.serve(handle(async (req) => {
   const body = await readJson<Body>(req, 12_000_000);
   if (!body.meta?.totalMarks) throw new HttpError(400, 'bad_request', 'Total marks are required.');
   if (body.mode === 'question' && !QUESTION_KINDS.includes(body.question?.kind as never)) throw new HttpError(400, 'bad_request', 'Choose a question type.');
+  if (body.mode === 'sen' && !body.sen?.questions?.length) throw new HttpError(400, 'bad_request', 'Nothing to adapt.');
   if (body.mode === 'exam' && !body.prompt?.trim() && !(body.blueprint?.length)) throw new HttpError(400, 'missing_prompt', 'Describe the exam content (topics, units) or give a structure.');
 
   const settings = await loadSettings(ctx);
@@ -70,6 +82,29 @@ Deno.serve(handle(async (req) => {
   ] as AIInputPart[]).filter((p) => (p.text ?? '').trim() !== '');
 
   try {
+    if (body.mode === 'sen') {
+      const sen = body.sen;
+      const kinds = (sen?.kinds ?? []).filter((k) => ['mcq', 'trueFalse', 'matching', 'gapFill'].includes(k));
+      if (!sen?.questions?.length || !kinds.length) throw new HttpError(400, 'bad_request', 'Nothing to adapt.');
+      const src = sen.questions.slice(0, 30) as { id: string; marks: number }[];
+      const SenResult = z.object({ questions: z.array(QuestionSchema).min(1).max(30), verificationNotes: z.array(z.string().max(600)).max(10).default([]) });
+      parts.push({ kind: 'text', text: `<current_request>\nAllowed question types: ${kinds.map((k) => `"${k}"`).join(', ')}.\nMultiple-choice options per question: ${sen.threeChoices ? 3 : 4}.\nQuestions to adapt (JSON):\n${neutralise(JSON.stringify(src), 40000)}\n</current_request>\nReturn {"questions":[...same order, same ids...],"verificationNotes":[]}` });
+      const res = await generateStructured({
+        provider, model: settings.ai_model, temperature: Math.min(settings.temperature, 0.4), schema: SenResult,
+        system: `${RULES}\n\n${SEN_RULES}\n\n${QUESTION_SHAPE}`, parts,
+        extraCheck: (v) => src.flatMap((q) => {
+          const a = v.questions.find((x) => x.id === q.id);
+          if (!a) return [`question "${q.id}" is missing`];
+          return [
+            ...(!kinds.includes(a.kind) ? [`question "${q.id}" must be one of ${kinds.join(', ')}`] : []),
+            ...(Math.abs(a.marks - q.marks) > 1e-9 ? [`question "${q.id}" must keep exactly ${q.marks} marks`] : [])
+          ];
+        })
+      });
+      await logGeneration(ctx, { kind: 'generate_sen', provider: provider.id, model: res.model, status: 'success', memory_ids: memories.map((x) => x.id), duration_ms: Date.now() - started, input_tokens: res.usage.input, output_tokens: res.usage.output });
+      return json(req, { questions: res.value.questions, verificationNotes: res.value.verificationNotes, model: res.model });
+    }
+
     if (body.mode === 'question') {
       const q = body.question!;
       const kindLabel = KIND_LABELS[q.kind as keyof typeof KIND_LABELS];
@@ -101,7 +136,7 @@ Deno.serve(handle(async (req) => {
     await logGeneration(ctx, { kind: 'generate_exam', provider: provider.id, model: res.model, status: 'success', memory_ids: memories.map((x) => x.id), example_ids: examples.map((x) => x.id), duration_ms: Date.now() - started, input_tokens: res.usage.input, output_tokens: res.usage.output });
     return json(req, { parts: res.value.parts, verificationNotes: res.value.verificationNotes, appliedMemories: memories.length, model: res.model });
   } catch (e) {
-    await logGeneration(ctx, { kind: body.mode === 'question' ? 'generate_question' : 'generate_exam', provider: provider.id, model: settings.ai_model, status: 'error', error_code: e instanceof AIError ? e.code : 'unknown', duration_ms: Date.now() - started });
+    await logGeneration(ctx, { kind: body.mode === 'question' ? 'generate_question' : body.mode === 'sen' ? 'generate_sen' : 'generate_exam', provider: provider.id, model: settings.ai_model, status: 'error', error_code: e instanceof AIError ? e.code : 'unknown', duration_ms: Date.now() - started });
     throw e;
   }
 }));
