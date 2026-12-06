@@ -30,6 +30,7 @@ export function ImagePicker({ image, onChange, label = 'Add picture' }: { image:
         try { onChange(await compressImage(f)); } catch (x) { setErr(toAppError(x, 'file_failed').message); } finally { setBusy(false); }
       }} />
       {image ? (
+        <div className="space-y-2 rounded-xl bg-plum-50/60 p-2 dark:bg-plum-900/60">
           <div className="flex flex-wrap items-center gap-2">
             <img src={image.dataUrl} alt="" className="h-16 rounded border border-plum-100 bg-white object-contain dark:border-plum-700" />
             <Button size="sm" variant="ghost" onClick={() => ref.current?.click()}>Replace</Button>
