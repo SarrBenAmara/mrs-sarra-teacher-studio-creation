@@ -76,7 +76,8 @@ function DiagramEditor({ q, set }: { q: Extract<Question, { kind: 'diagram' }>; 
       <ImagePicker image={q.image} label="Upload the diagram" onChange={(image) => set({ ...q, image, points: image ? q.points : [], answers: image ? q.answers : q.answers })} />
       {q.image && (
         <>
-          <p className="text-xs text-plum-600 dark:text-plum-300">Click on the picture where each label line should point. Click a number to remove it.</p>
+          <p className="text-xs text-plum-600 dark:text-plum-300">Click on the picture where each label line should point. Click a number to remove it.
+            {q.points.length === 0 && <> If your picture already has its own blanks (e.g. a flowchart with a word bank), add no points: it can then fill the whole page width — set <b>Size</b> to 100%.</>}</p>
           <div className="relative inline-block max-w-full cursor-crosshair select-none" onClick={(e) => {
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;

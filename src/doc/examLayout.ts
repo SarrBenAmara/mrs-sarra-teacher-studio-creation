@@ -306,7 +306,15 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         break;
       }
       case 'diagram': {
-        if (q.image) {
+        if (q.image && q.points.length === 0) {
+          // No label points: the picture already contains its blanks (e.g. a flowchart with a word bank),
+          // so it can use the whole page width.
+          u.push(...pictureUnits(keyOf(q), q.image, left + 10, contentW - 10, 10));
+          if (q.showWordBox && q.answers.length) {
+            const words = [...q.answers].sort((a, b) => a.localeCompare(b)).join('     ');
+            u.push(...paraUnits([{ text: 'Choose from:  ', font: 'bold' }, { text: words, font: 'body' }], left + 10, contentW - 10, { gap: 10 }));
+          }
+        } else if (q.image) {
           const boxW = 150;
           const maxW = contentW - boxW - 70;
           const wantW = Math.min(maxW, ((contentW - 10) * (q.image.size ?? 70)) / 100);
