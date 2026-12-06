@@ -107,6 +107,32 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
     return u;
   };
 
+  /** A word box: the words in one framed box, separated by " / " (a word or phrase is never split). */
+  const wordBoxUnit = (words: string[], x0: number, width: number, gap = 8): Unit => {
+    const inner = width - 30, sep = '  /  ';
+    const sepW = fonts.width('body', sep, size);
+    const lines: { items: { text: string; w: number }[]; w: number }[] = [];
+    let cur: { text: string; w: number }[] = [], curW = 0;
+    for (const word of words) {
+      const w = fonts.width('bold', fonts.sanitize('bold', word), size);
+      if (cur.length && curW + sepW + w > inner) { lines.push({ items: cur, w: curW }); cur = []; curW = 0; }
+      curW += (cur.length ? sepW : 0) + w; cur.push({ text: fonts.sanitize('bold', word), w });
+    }
+    if (cur.length) lines.push({ items: cur, w: curW });
+    const h = lines.length * lh + 16;
+    return blockUnit(h, (yy, out) => {
+      out.push({ t: 'rect', x: x0, y: yy, w: width, h, r: 6, stroke: C.accent, sw: 0.8 });
+      lines.forEach((ln, k) => {
+        let x = x0 + (width - ln.w) / 2;
+        const by = baseline(yy + 8 + k * lh, lh, size, 'bold');
+        ln.items.forEach((it, i) => {
+          if (i > 0) { txt(out, sep, x, by, 'body', size, C.muted); x += sepW; }
+          txt(out, it.text, x, by, 'bold', size); x += it.w;
+        });
+      });
+    }, gap, true);
+  };
+
   // ------------------------------------------------------------------ pages
   const pages: PageLayout[] = [];
   let page!: PageLayout;
@@ -250,55 +276,36 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         });
         break;
       case 'matching': {
-        // Two boxed columns with dots to join (draw a line), then a grid to write the letters.
-        const gapW = 64, x1 = left + 10, colW = (contentW - 10 - gapW) / 2, x2 = x1 + colW + gapW;
-        const pad = 7, tag = size * 1.9;
+        // Two plain columns (1, 2, 3… and A, B, C…) with a dot at the end of each item to join with a line.
+        const gapW = 70, x1 = left + 10, colW = (contentW - 10 - gapW) / 2, x2 = x1 + colW + gapW;
+        const num = size * 1.8;
         const rows = Math.max(q.left.length, q.right.length);
         for (let r = 0; r < rows; r++) {
-          const lLines = q.left[r] ? wrapRuns(fonts, parseInline(q.left[r]), colW - tag - pad * 2, size) : [];
-          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(q.right[r]), colW - tag - pad * 2, size) : [];
-          const h = Math.max(lLines.length, rLines.length, 1) * lh + pad * 2;
-          const box = (out: DrawItem[], x: number, y: number, label: string, lines: typeof lLines, dotX: number) => {
-            out.push({ t: 'rect', x, y, w: colW, h, r: 6, stroke: C.line, sw: 0.8 });
-            out.push({ t: 'rect', x, y, w: tag, h, r: 6, fill: '#EEF2F8' });
-            txt(out, label, x + (tag - fonts.width('bold', label, size)) / 2, baseline(y + (h - lh) / 2, lh, size, 'bold'), 'bold', size, C.accent);
-            const ty = y + (h - lines.length * lh) / 2;
-            lines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x + tag + pad + sg.x, baseline(ty + k * lh, lh, size, sg.font), sg.font, size); });
-            out.push({ t: 'circle', cx: dotX, cy: y + h / 2, r: 2.6, fill: '#111827' });
-          };
+          const lLines = q.left[r] ? wrapRuns(fonts, parseInline(q.left[r]), colW - num - 14, size) : [];
+          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(q.right[r]), colW - num, size) : [];
+          const h = Math.max(lLines.length, rLines.length, 1) * lh;
           u.push(blockUnit(h, (yy, out) => {
-            if (lLines.length) box(out, x1, yy, String(r + 1), lLines, x1 + colW + 9);
-            if (rLines.length) box(out, x2, yy, LETTERS[r], rLines, x2 - 9);
-          }, r === 0 ? 10 : 6, r < rows - 1));
+            if (lLines.length) {
+              txt(out, `${r + 1}.`, x1, baseline(yy, lh, size, 'bold'), 'bold', size);
+              lLines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x1 + num + sg.x, baseline(yy + k * lh, lh, size, sg.font), sg.font, size); });
+              out.push({ t: 'circle', cx: x1 + colW + 6, cy: yy + lh / 2, r: 2.4, fill: '#111827' });
+            }
+            if (rLines.length) {
+              out.push({ t: 'circle', cx: x2 - 14, cy: yy + lh / 2, r: 2.4, fill: '#111827' });
+              txt(out, `${LETTERS[r]}.`, x2, baseline(yy, lh, size, 'bold'), 'bold', size);
+              rLines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x2 + num + sg.x, baseline(yy + k * lh, lh, size, sg.font), sg.font, size); });
+            }
+          }, r === 0 ? 10 : 9, r < rows - 1));
         }
-        // answer grid: numbers on top, empty boxes for the letters
-        const n = q.left.length, labelW = 110;
-        const cw = Math.min(44, (contentW - 10 - labelW) / Math.max(n, 1));
-        u.push(blockUnit(48, (yy, out) => {
-          txt(out, 'Write the letter:', x1, baseline(yy + 22, 26, size, 'bold'), 'bold', size);
-          for (let i = 0; i < n; i++) {
-            const cx = x1 + labelW + i * cw;
-            out.push({ t: 'rect', x: cx, y: yy, w: cw, h: 20, r: 0, fill: '#EEF2F8', stroke: C.line, sw: 0.8 });
-            const t = String(i + 1);
-            txt(out, t, cx + (cw - fonts.width('bold', t, size)) / 2, baseline(yy, 20, size, 'bold'), 'bold', size, C.accent);
-            out.push({ t: 'rect', x: cx, y: yy + 20, w: cw, h: 26, r: 0, stroke: C.line, sw: 0.8 });
-          }
-        }, 12));
+        const ans = q.left.map((_, i) => `${i + 1} → ______`).join('     ');
+        u.push(...paraUnits([{ text: 'Answers:   ', font: 'bold' }, { text: ans, font: 'body' }], x1, contentW - 10, { gap: 14 }));
         break;
       }
       case 'gapFill': {
         const answers = gapAnswers(q.text);
         if (q.wordBank) {
           const words = [...answers, ...q.extraWords].sort((a, b) => a.localeCompare(b));
-          const lines = wrapRuns(fonts, [{ text: words.join('     '), font: 'bold' }], contentW - 40, size);
-          const h = lines.length * lh + 16;
-          u.push(blockUnit(h, (yy, out) => {
-            out.push({ t: 'rect', x: left + 10, y: yy, w: contentW - 10, h, r: 6, stroke: C.accent, sw: 0.8 });
-            lines.forEach((ln, k) => {
-              const x0 = left + 10 + (contentW - 10 - ln.width) / 2;
-              for (const s of ln.segs) txt(out, s.text, x0 + s.x, baseline(yy + 8 + k * lh, lh, size, s.font), s.font, size);
-            });
-          }, 8, true));
+          u.push(wordBoxUnit(words, left + 10, contentW - 10));
         }
         let n = 0;
         const textWithBlanks = q.text.replace(/\[\[([^\]]+)\]\]/g, () => `(${++n}) ______________`);
@@ -311,8 +318,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
           // so it can use the whole page width.
           u.push(...pictureUnits(keyOf(q), q.image, left + 10, contentW - 10, 10));
           if (q.showWordBox && q.answers.length) {
-            const words = [...q.answers].sort((a, b) => a.localeCompare(b)).join('     ');
-            u.push(...paraUnits([{ text: 'Choose from:  ', font: 'bold' }, { text: words, font: 'body' }], left + 10, contentW - 10, { gap: 10 }));
+            u.push(wordBoxUnit([...q.answers].sort((a, b) => a.localeCompare(b)), left + 10, contentW - 10, 10));
           }
         } else if (q.image) {
           const boxW = 150;
@@ -346,8 +352,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
             });
           }, 10));
           if (q.showWordBox && q.answers.length) {
-            const words = [...q.answers].sort((a, b) => a.localeCompare(b)).join('     ');
-            u.push(...paraUnits([{ text: 'Choose from:  ', font: 'bold' }, { text: words, font: 'body' }], left + 10, contentW - 10, { gap: 10 }));
+            u.push(wordBoxUnit([...q.answers].sort((a, b) => a.localeCompare(b)), left + 10, contentW - 10, 10));
           }
         } else {
           u.push(...paraUnits([{ text: '[Diagram picture not uploaded yet]', font: 'italic' }], left + 10, contentW - 10, { gap: 8, color: C.answer }));
