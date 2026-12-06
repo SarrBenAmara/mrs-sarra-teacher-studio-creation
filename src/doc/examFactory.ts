@@ -41,7 +41,7 @@ export function blankExam(meta: Partial<ExamMeta> & { title: string; totalMarks:
     docType: 'exam',
     meta: {
       subject, yearGroup: '', examType: 'Mid-Term Examination', teacher: '', date: '', durationMinutes: 90,
-      materials: 'No additional materials are needed.', markStyle: 'brackets', showPartMarks: true,
+      materials: 'No additional materials are needed.', markStyle: 'brackets', showPartMarks: true, sen: false, largePrint: false,
       instructions: defaultInstructions(subject), information: defaultInformation(meta.totalMarks, meta.markStyle ?? 'brackets'),
       ...meta
     },

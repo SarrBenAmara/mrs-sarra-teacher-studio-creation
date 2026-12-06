@@ -10,7 +10,7 @@ export function sampleExam(diagram: { dataUrl: string; width: number; height: nu
       title: 'Science -MidTerm-', subject: 'Science', yearGroup: 'Year 9', examType: 'Mid-Term Examination',
       teacher: 'Mrs Sarra Ben Amara', date: '', durationMinutes: 90, totalMarks: 100,
       materials: 'No additional materials are needed.', instructions: defaultInstructions('Science'),
-      information: defaultInformation(100), markStyle: 'brackets', showPartMarks: true
+      information: defaultInformation(100), markStyle: 'brackets', showPartMarks: true, sen: false, largePrint: false
     },
     parts: [
       { id: 'pa', title: 'Biology', questions: [
