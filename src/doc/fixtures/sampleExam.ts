@@ -21,7 +21,7 @@ export function sampleExam(diagram: { dataUrl: string; width: number; height: nu
           { id: 'd', stem: 'Which organisms break down dead material?', options: ['Decomposers', 'Producers only', 'Herbivores only', 'Predators only'], answer: 0 } ] },
         { id: 'q2', kind: 'shortAnswer', title: 'Definitions', instructions: 'Define the term accurately.', marks: 3, image: null, items: [
           { id: 'a', label: '', prompt: 'Define **decomposition**.', marks: 3, lines: 2, working: false, answer: 'The breakdown of dead organic matter by microorganisms (decomposers), releasing carbon dioxide and nutrients.' } ] },
-        { id: 'q3', kind: 'diagram', title: 'Diagram labelling', instructions: 'Use the diagram below. Label the following structures.', marks: 6, image: diagram,
+        { id: 'q3', kind: 'diagram', title: 'Diagram labelling', instructions: 'Use the diagram below. Label the following structures.', marks: 6, image: diagram ? { size: 70, align: 'left' as const, caption: '', ...diagram } : null,
           points: [{ x: 0.2, y: 0.12 }, { x: 0.5, y: 0.1 }, { x: 0.6, y: 0.5 }, { x: 0.15, y: 0.4 }, { x: 0.8, y: 0.7 }, { x: 0.5, y: 0.95 }],
           answers: ['Cell wall', 'Cell membrane', 'Nucleus', 'Chloroplast', 'Vacuole', 'Cytoplasm'], showWordBox: false },
         { id: 'q4', kind: 'shortAnswer', title: 'Scientific understanding', instructions: '', marks: 4, image: null, items: [

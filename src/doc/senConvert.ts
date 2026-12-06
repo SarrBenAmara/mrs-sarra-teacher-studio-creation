@@ -91,7 +91,7 @@ function adaptQuestion(q: Question, o: SenOptions, changes: string[], label: str
       return { ...q, justify: false, instructions: 'Circle True or False.' };
     case 'matching':
       if (!allowed(o, 'matching')) return null;
-      return { ...q, instructions: q.instructions || 'Draw a line to match each word to its meaning.' };
+      return { ...q, instructions: 'Draw a line to match each item to the correct answer, or write the letter in the box.' };
     case 'gapFill':
       if (!allowed(o, 'gapFill')) return null;
       if (!q.wordBank) changes.push(`${label}: word box added.`);

@@ -7,7 +7,12 @@ const text = (max: number) => z.string().trim().max(max);
 export const ExamImageSchema = z.object({
   dataUrl: z.string().max(3_000_000).regex(/^data:image\/(png|jpeg);base64,/),
   width: z.number().int().min(1).max(10000),
-  height: z.number().int().min(1).max(10000)
+  height: z.number().int().min(1).max(10000),
+  /** Printed width as a % of the page's writing width. */
+  size: z.number().min(15).max(100).default(70),
+  align: z.enum(['left', 'center', 'right']).default('left'),
+  /** Optional line under the picture, e.g. "Figure 1". */
+  caption: text(300).default('')
 });
 export type ExamImage = z.infer<typeof ExamImageSchema>;
 

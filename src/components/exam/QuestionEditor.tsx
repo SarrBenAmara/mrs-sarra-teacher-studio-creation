@@ -30,10 +30,33 @@ export function ImagePicker({ image, onChange, label = 'Add picture' }: { image:
         try { onChange(await compressImage(f)); } catch (x) { setErr(toAppError(x, 'file_failed').message); } finally { setBusy(false); }
       }} />
       {image ? (
-        <div className="flex items-center gap-2">
-          <img src={image.dataUrl} alt="" className="h-14 rounded border border-plum-100 object-contain dark:border-plum-700" />
-          <Button size="sm" variant="ghost" onClick={() => ref.current?.click()}>Replace</Button>
-          <Button size="sm" variant="ghost" onClick={() => onChange(null)} icon={<X className="h-3.5 w-3.5" />}>Remove</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <img src={image.dataUrl} alt="" className="h-16 rounded border border-plum-100 bg-white object-contain dark:border-plum-700" />
+            <Button size="sm" variant="ghost" onClick={() => ref.current?.click()}>Replace</Button>
+            <Button size="sm" variant="ghost" onClick={() => onChange(null)} icon={<X className="h-3.5 w-3.5" />}>Remove</Button>
+          </div>
+          <label className="flex items-center gap-3 text-xs font-bold text-plum-700 dark:text-plum-200">
+            <span className="w-14">Size</span>
+            <input type="range" min={15} max={100} step={5} value={image.size ?? 70} className="flex-1 accent-plum-700"
+              onChange={(e) => onChange({ ...image, size: Number(e.target.value) })} />
+            <span className="w-10 text-right">{image.size ?? 70}%</span>
+          </label>
+          <div className="flex items-center gap-3 text-xs font-bold text-plum-700 dark:text-plum-200">
+            <span className="w-14">Position</span>
+            {(['left', 'center', 'right'] as const).map((a) => (
+              <button key={a} type="button" onClick={() => onChange({ ...image, align: a })}
+                className={`rounded-full px-3 py-1 ${ (image.align ?? 'left') === a ? 'bg-plum-700 text-white' : 'bg-white ring-1 ring-plum-200 dark:bg-plum-900 dark:ring-plum-700'}`}>
+                {a === 'left' ? 'Left' : a === 'center' ? 'Centre' : 'Right'}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-3 text-xs font-bold text-plum-700 dark:text-plum-200">
+            <span className="w-14">Caption</span>
+            <input value={image.caption ?? ''} maxLength={300} placeholder="Optional, e.g. Figure 1 — a plant cell"
+              onChange={(e) => onChange({ ...image, caption: e.target.value })}
+              className="flex-1 rounded-lg border border-plum-200 bg-white px-2 py-1 text-sm font-normal dark:border-plum-700 dark:bg-plum-950" />
+          </label>
+          <p className="text-[11px] text-plum-500">The preview on the right updates as you change these.</p>
         </div>
       ) : (
         <Button size="sm" variant="secondary" loading={busy} onClick={() => ref.current?.click()} icon={<ImagePlus className="h-4 w-4" />}>{label}</Button>
@@ -157,23 +180,38 @@ function KindEditor({ q, set }: { q: Question; set: Upd }) {
       const rows = Math.max(q.left.length, q.right.length);
       return (
         <div className="space-y-2">
-          <p className="text-xs text-plum-500">Left items are numbered 1, 2, 3…; right items are lettered A, B, C… Pick the correct letter for each number.</p>
+          <p className="text-xs text-plum-500">Write each item and its correct answer <b>on the same row</b>, then click <b>Mix up the answers</b>. The paper shows two boxed columns with dots to join, and a grid to write the letters.</p>
           {Array.from({ length: rows }, (_, r) => (
-            <Row key={r}>
+            <div key={r} className="grid grid-cols-[1.25rem_minmax(0,1fr)_1.25rem_minmax(0,1fr)_4.5rem_2rem] items-start gap-2">
               <span className="pt-2 text-sm font-bold">{r + 1}</span>
-              <Input className="!w-40" value={q.left[r] ?? ''} onChange={(e) => { const l = [...q.left]; l[r] = e.target.value; set({ ...q, left: l }); }} />
+              <Textarea rows={1} className="min-h-[2.5rem]" value={q.left[r] ?? ''} onChange={(e) => { const l = [...q.left]; l[r] = e.target.value; set({ ...q, left: l }); }} />
               <span className="pt-2 text-sm font-bold">{LETTERS[r]}</span>
-              <Input className="flex-1" value={q.right[r] ?? ''} onChange={(e) => { const rr = [...q.right]; rr[r] = e.target.value; set({ ...q, right: rr }); }} />
-              {r < q.left.length && (
-                <select className="input !w-20" title="Correct match" value={q.answers[r] ?? 0} onChange={(e) => { const a = [...q.answers]; a[r] = Number(e.target.value); set({ ...q, answers: a }); }}>
+              <Textarea rows={1} className="min-h-[2.5rem]" value={q.right[r] ?? ''} onChange={(e) => { const rr = [...q.right]; rr[r] = e.target.value; set({ ...q, right: rr }); }} />
+              {r < q.left.length ? (
+                <select className="input" title={`Correct letter for ${r + 1}`} value={q.answers[r] ?? 0} onChange={(e) => { const a = [...q.answers]; a[r] = Number(e.target.value); set({ ...q, answers: a }); }}>
                   {q.right.map((_, k) => <option key={k} value={k}>{LETTERS[k]}</option>)}
                 </select>
-              )}
+              ) : <span />}
               <Button size="sm" variant="ghost" disabled={rows <= 2} aria-label="Remove row"
                 onClick={() => set({ ...q, left: q.left.filter((_, j) => j !== r), right: q.right.filter((_, j) => j !== r), answers: q.answers.filter((_, j) => j !== r).map((a) => (a > r ? a - 1 : a === r ? 0 : a)) })}><X className="h-3.5 w-3.5" /></Button>
-            </Row>
+            </div>
           ))}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={() => {
+              // keep each pair together, then shuffle the right column
+              const pairs = q.left.map((_, i) => q.right[q.answers[i] ?? i] ?? '');
+              const extra = q.right.filter((_, k) => !q.answers.includes(k));
+              const all = [...pairs, ...extra];
+              let order = all.map((_, k) => k);
+              for (let t = 0; t < 10; t++) {
+                order = [...order].sort(() => Math.random() - 0.5);
+                if (order.every((v, i) => v !== i) || order.length < 2) break;
+              }
+              const right = order.map((k) => all[k]);
+              set({ ...q, right, answers: q.left.map((_, i) => order.indexOf(i)) });
+            }}>Mix up the answers</Button>
           {rows < 12 && <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => set({ ...q, left: [...q.left, ''], right: [...q.right, ''], answers: [...q.answers, q.right.length] })}>Add row</Button>}
+          </div>
         </div>
       );
     }

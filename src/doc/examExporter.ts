@@ -1,6 +1,6 @@
 import { getBrowserFontSet } from './fonts';
 import { EXAM_TEMPLATE, dataUrlBytes, examImageSources, layoutExam, type ExamTemplate } from './examLayout';
-import type { ExamDocument } from './examSchema';
+import type { ExamDocument, ExamImage } from './examSchema';
 import { renderPdf, type PdfAssets } from './pdf';
 import { safeFilename } from './exporter';
 import { AppError, friendly } from '@/lib/errors';
@@ -56,12 +56,13 @@ export async function printExamPdf(doc: ExamDocument, mode: 'student' | 'answers
   setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 120_000);
 }
 
-/** Compresses an uploaded picture to a data URL (max 1400 px) for storing inside the exam. */
-export async function compressImage(file: File): Promise<{ dataUrl: string; width: number; height: number }> {
+/** Compresses an uploaded picture to a data URL (max 1800 px) for storing inside the exam.
+ *  Screenshots (PNG) stay PNG so text in them (code, tables) stays sharp. */
+export async function compressImage(file: File): Promise<ExamImage> {
   if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) throw new AppError('file_failed', 'Please choose a PNG, JPG or WebP picture.', false);
   if (file.size > 15 * 1024 * 1024) throw new AppError('file_failed', 'This picture is larger than 15 MB.', false);
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
@@ -69,7 +70,8 @@ export async function compressImage(file: File): Promise<{ dataUrl: string; widt
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bmp, 0, 0, w, h);
-  let dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  let dataUrl = file.type === 'image/png' ? canvas.toDataURL('image/png') : '';
+  if (!dataUrl || dataUrl.length > 2_500_000) dataUrl = canvas.toDataURL('image/jpeg', 0.9);
   if (dataUrl.length > 2_800_000) dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-  return { dataUrl, width: w, height: h };
+  return { dataUrl, width: w, height: h, size: 70, align: 'left', caption: '' };
 }

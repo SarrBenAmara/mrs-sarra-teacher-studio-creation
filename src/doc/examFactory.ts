@@ -5,7 +5,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 const INSTR: Partial<Record<QuestionKind, string>> = {
   mcq: 'Circle ONE answer for each question.',
   trueFalse: 'Circle True or False.',
-  matching: 'Match each item (1–3) to its description (A–C).',
+  matching: 'Match each item to the correct answer. Draw a line or write the letter in the box.',
   gapFill: 'Use the words in the box to complete the text.',
   diagram: 'Use the diagram below. Label the following structures.',
   shortAnswer: ''

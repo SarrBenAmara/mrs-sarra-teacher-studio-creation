@@ -89,10 +89,22 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
       draw: (y, out) => out.push({ t: 'line', x1: x0, y1: y + 18, x2: right, y2: y + 18, color: C.line, w: 0.6 })
     }));
 
-  const imageUnit = (key: string, iw: number, ih: number, x0: number, maxW: number, maxH: number, gap = 6): Unit => {
-    const s = Math.min(maxW / iw, maxH / ih, 1.5);
-    const w = iw * s, h = ih * s;
-    return blockUnit(h, (y, out) => out.push({ t: 'image', key, x: x0, y, w, h }), gap);
+  /** A picture at the teacher's chosen width (% of the writing width) and alignment, with an optional caption. */
+  const pictureUnits = (key: string, img: { width: number; height: number; size?: number; align?: string; caption?: string }, x0: number, availW: number, gap = 8): Unit[] => {
+    const wantW = (availW * (img.size ?? 70)) / 100;
+    const s = Math.min(wantW / img.width, 620 / img.height, 4);
+    const w = img.width * s, h = img.height * s;
+    const x = img.align === 'center' ? x0 + (availW - w) / 2 : img.align === 'right' ? x0 + availW - w : x0;
+    const u: Unit[] = [blockUnit(h, (y, out) => out.push({ t: 'image', key, x, y, w, h }), gap, !!img.caption)];
+    if (img.caption) {
+      const lines = wrapRuns(fonts, [{ text: img.caption, font: 'italic' }], Math.max(w, 160), size * 0.9);
+      const l = size * 0.9 * 1.4;
+      u.push(blockUnit(lines.length * l, (y, out) => lines.forEach((ln, k) => {
+        const lx = img.align === 'center' ? x + (w - ln.width) / 2 : img.align === 'right' ? x + w - ln.width : x;
+        for (const sg of ln.segs) txt(out, sg.text, lx + sg.x, baseline(y + k * l, l, size * 0.9, sg.font), sg.font, size * 0.9, C.muted);
+      }), 3));
+    }
+    return u;
   };
 
   // ------------------------------------------------------------------ pages
@@ -190,7 +202,7 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
 
   const optionalImage = (q: Question): Unit[] =>
     q.kind !== 'diagram' && q.image && opts.mode === 'student'
-      ? [{ ...imageUnit(keyOf(q), q.image.width, q.image.height, left + 12, contentW * 0.7, 260), keep: false }]
+      ? pictureUnits(keyOf(q), q.image, left + 12, contentW - 12)
       : [];
 
   const subLabel = (i: number, label: string) => label || `${'abcdefghijklmnopqrstuvwxyz'[i] ?? i + 1})`;
@@ -238,19 +250,40 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         });
         break;
       case 'matching': {
-        const colL = contentW * 0.32;
+        // Two boxed columns with dots to join (draw a line), then a grid to write the letters.
+        const gapW = 64, x1 = left + 10, colW = (contentW - 10 - gapW) / 2, x2 = x1 + colW + gapW;
+        const pad = 7, tag = size * 1.9;
         const rows = Math.max(q.left.length, q.right.length);
         for (let r = 0; r < rows; r++) {
-          const lLines = q.left[r] ? wrapRuns(fonts, parseInline(`${r + 1}   ${q.left[r]}`), colL - 14, size) : [];
-          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(`${LETTERS[r]}   ${q.right[r]}`), contentW - colL - 14, size) : [];
-          const h = Math.max(lLines.length, rLines.length, 1) * lh;
+          const lLines = q.left[r] ? wrapRuns(fonts, parseInline(q.left[r]), colW - tag - pad * 2, size) : [];
+          const rLines = q.right[r] ? wrapRuns(fonts, parseInline(q.right[r]), colW - tag - pad * 2, size) : [];
+          const h = Math.max(lLines.length, rLines.length, 1) * lh + pad * 2;
+          const box = (out: DrawItem[], x: number, y: number, label: string, lines: typeof lLines, dotX: number) => {
+            out.push({ t: 'rect', x, y, w: colW, h, r: 6, stroke: C.line, sw: 0.8 });
+            out.push({ t: 'rect', x, y, w: tag, h, r: 6, fill: '#EEF2F8' });
+            txt(out, label, x + (tag - fonts.width('bold', label, size)) / 2, baseline(y + (h - lh) / 2, lh, size, 'bold'), 'bold', size, C.accent);
+            const ty = y + (h - lines.length * lh) / 2;
+            lines.forEach((ln, k) => { for (const sg of ln.segs) txt(out, sg.text, x + tag + pad + sg.x, baseline(ty + k * lh, lh, size, sg.font), sg.font, size); });
+            out.push({ t: 'circle', cx: dotX, cy: y + h / 2, r: 2.6, fill: '#111827' });
+          };
           u.push(blockUnit(h, (yy, out) => {
-            lLines.forEach((ln, k) => { for (const s of ln.segs) txt(out, s.text, left + 14 + s.x, baseline(yy + k * lh, lh, size, s.font), s.font, size); });
-            rLines.forEach((ln, k) => { for (const s of ln.segs) txt(out, s.text, left + colL + s.x, baseline(yy + k * lh, lh, size, s.font), s.font, size); });
-          }, r === 0 ? 8 : 6, r < rows - 1));
+            if (lLines.length) box(out, x1, yy, String(r + 1), lLines, x1 + colW + 9);
+            if (rLines.length) box(out, x2, yy, LETTERS[r], rLines, x2 - 9);
+          }, r === 0 ? 10 : 6, r < rows - 1));
         }
-        const ans = q.left.map((_, i) => `${i + 1} → ……`).join('      ');
-        u.push(...paraUnits([{ text: 'Answers:  ', font: 'bold' }, { text: ans, font: 'body' }], left + 14, contentW - 14, { gap: 12 }));
+        // answer grid: numbers on top, empty boxes for the letters
+        const n = q.left.length, labelW = 110;
+        const cw = Math.min(44, (contentW - 10 - labelW) / Math.max(n, 1));
+        u.push(blockUnit(48, (yy, out) => {
+          txt(out, 'Write the letter:', x1, baseline(yy + 22, 26, size, 'bold'), 'bold', size);
+          for (let i = 0; i < n; i++) {
+            const cx = x1 + labelW + i * cw;
+            out.push({ t: 'rect', x: cx, y: yy, w: cw, h: 20, r: 0, fill: '#EEF2F8', stroke: C.line, sw: 0.8 });
+            const t = String(i + 1);
+            txt(out, t, cx + (cw - fonts.width('bold', t, size)) / 2, baseline(yy, 20, size, 'bold'), 'bold', size, C.accent);
+            out.push({ t: 'rect', x: cx, y: yy + 20, w: cw, h: 26, r: 0, stroke: C.line, sw: 0.8 });
+          }
+        }, 12));
         break;
       }
       case 'gapFill': {
@@ -276,9 +309,10 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         if (q.image) {
           const boxW = 150;
           const maxW = contentW - boxW - 70;
-          const s = Math.min(maxW / q.image.width, 330 / q.image.height, 1.5);
+          const wantW = Math.min(maxW, ((contentW - 10) * (q.image.size ?? 70)) / 100);
+          const s = Math.min(wantW / q.image.width, 600 / q.image.height, 4);
           const iw = q.image.width * s, ih = q.image.height * s;
-          const ix = left + 10;
+          const ix = q.image.align === 'center' ? left + 10 + (maxW - iw) / 2 : q.image.align === 'right' ? left + 10 + maxW - iw : left + 10;
           const pts = q.points.map((p, i) => ({ ...p, i })).sort((a, b) => a.y - b.y);
           const bh = 20, minStep = 26;
           // box positions follow the points vertically, spaced so they never overlap
@@ -351,7 +385,10 @@ export function layoutExam(doc: ExamDocument, tpl: ExamTemplate, baseFonts: Font
         });
         break;
       case 'matching':
-        u.push(...red([{ text: q.left.map((_, i) => `${i + 1} → ${LETTERS[q.answers[i] ?? 0] ?? '?'}`).join('     '), font: 'bold' }]));
+        q.left.forEach((l, i) => {
+          const a = q.answers[i];
+          u.push(...red([{ text: `${i + 1} → ${LETTERS[a ?? 0] ?? '?'}`, font: 'bold' }, { text: `   ${l}  —  ${q.right[a ?? -1] ?? '?'}`, font: 'body' }]));
+        });
         break;
       case 'gapFill':
         u.push(...red([{ text: gapAnswers(q.text).map((a, i) => `(${i + 1}) ${a}`).join('     '), font: 'bold' }]));
