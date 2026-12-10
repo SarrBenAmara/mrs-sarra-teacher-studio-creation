@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { to: '/presentations', label: 'Presentation Creator', icon: Presentation, ready: false, phase: 3, blurb: 'Create classroom-ready slide decks.' },
   { to: '/games', label: 'Educational Games', icon: Gamepad2, ready: false, phase: 3, blurb: 'Brain Battle, Memory Match, Word Quest and more.' },
   { to: '/academic', label: 'Academic Management', icon: GraduationCap, ready: false, phase: 3, blurb: 'Classes, grades, progress tracking and reports.' },
-  { to: '/classroom', label: 'Interactive Classroom', icon: MonitorPlay, ready: false, phase: 4, blurb: 'Share content and run live activities with students.' },
+  { to: '/classroom', label: 'Classroom Screen', icon: MonitorPlay, ready: true, blurb: 'Class points, timer, name picker, groups, noise meter and more for the board.' },
   { to: '/documents', label: 'Document Library', icon: FolderOpen, ready: true, blurb: 'All your saved documents.' },
   { to: '/ai-engine', label: 'AI Engine Settings', icon: Cpu, ready: true, blurb: 'Choose and test your AI provider.' },
   { to: '/settings', label: 'Personal Settings', icon: UserCog, ready: true, blurb: 'Profile, appearance and backups.' }
